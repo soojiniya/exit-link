@@ -15,7 +15,7 @@
 | **Digital Twin** | Three.js 기반 3D 건물·층별 표시, LIVE / REPLAY / CINEMATIC |
 | **Network Monitor** | 6개 통신 노드와 링크, 전달 경로·장애·ACK 흐름 시각화 |
 | **Simulation Lab** | 실험 시작, 노드 장애·복구, 안내 전송을 위한 제어 화면 (기본 비활성화) |
-| **Analytics** | 저장된 비교 실험 결과, 전달 성공률과 측정 지표 |
+| **Analytics** | 저장된 비교 실험 결과(기본: `fair_retry_v1` 최종 공정 비교, 보조: `aligned_v3` 초기 비교), 전달 성공률과 측정 지표 |
 | **Replay** | 기록된 실험 사례의 타임라인과 사건별 재생 |
 | **Story** | 정상 통신 → 장애 → 우회 경로 → ACK → 연구 결과를 보여 주는 스크롤형 발표 화면 |
 
@@ -74,13 +74,19 @@ npm run verify
 npm run build
 ```
 
-`npm run verify`는 타입·레이아웃·상태·공개 모드·반응형 검사이며 외부 연구 원본이 필요하지 않습니다. `verify:study`와 `verify:replay`는 별도 보관 원본과 해시를 대조하므로 새 clone만으로는 통과하지 않습니다. 원본 복원 경로·SHA-256·실행 명령은 [제출 재현성 가이드](docs/submission-reproducibility.md)에 있습니다. 실제 TCP 테스트를 포함하는 Windows 전체 검증은 `./.venv/Scripts/python.exe scripts/verify_stage5.py`이며 localhost 바인딩과 별도 결과 디렉터리를 사용합니다.
+실제 TCP 테스트는 Windows에서 검증되었습니다. Linux/macOS에서는 노드 종료 직후 같은 포트에 다시 바인딩하지 못해(TIME_WAIT) 재시작·복구를 포함한 일부 실제 TCP 테스트가 실패합니다.
+
+`npm run verify`는 타입·레이아웃·상태·건물 재시도·공개 모드·반응형 검사이며 외부 연구 원본이 필요하지 않습니다. `npm run verify:fair-retry`는 원본 없이 `fair_retry_v1` 요약 JSON의 정적 검사를 수행하고, 분석 폴더를 복원한 경우 `-- --analysis outputs/fair-retry-main-20261116`으로 SHA-256까지 대조합니다. `verify:study`와 `verify:replay`는 별도 보관 원본과 해시를 대조하므로 새 clone만으로는 통과하지 않습니다. 원본 복원 경로·SHA-256·실행 명령은 [제출 재현성 가이드](docs/submission-reproducibility.md)에 있습니다. 실제 TCP 테스트를 포함하는 Windows 전체 검증은 `./.venv/Scripts/python.exe scripts/verify_stage5.py`이며 localhost 바인딩과 별도 결과 디렉터리를 사용합니다.
 
 백엔드 테스트 및 운영 관련 상세 절차는 [프론트엔드 가이드](frontend/README.md), [Windows 검증 보고서](docs/windows-validation-report.md), [5단계 API 가이드](docs/stage-5-api-guide.md)에 있습니다.
 
 ## 저장된 비교 실험 해석
 
-2026-10-21에 수집한 `aligned_v3` 데이터에서 **Fixed 210/714 (29.4%)**, **EXIT-LINK 487/714 (68.2%)**로 기록되어, 이 실험 조건에서 전달 성공률 차이는 **+38.8%p**입니다. 이는 로컬 실험 결과일 뿐 실제 재난 환경의 성공률이나 대피 완료율을 의미하지 않습니다. 분석 기준·제외 조건·제한 사항은 [연구 준비 문서](docs/aligned-v3-readiness.md)와 프론트엔드 Analytics 화면을 확인하세요.
+**최종 공정 비교 — `fair_retry_v1` (2026-11-16 측정, KST):** 두 방식 모두 출발 노드(N1)에서 최대 3회 재시도하는 같은 조건에서 **Fixed+Retry 270/720 (37.50%)**, **EXIT-LINK 493/720 (68.47%)**, 전달 성공률 차이 **+30.97%p**입니다(95% 층화 블록 부트스트랩 CI +30.0~+31.9%p, 유효 블록 240/240, 사전 등록된 단일 1차 sign test p≈5.0×10⁻²⁹). 실험 코드는 `src/exit_link/experiments/fair_retry.py`·`fixed_retry.py`(커밋 `3a40f53`), 사전 등록 설계는 [fair_retry_v1 설계 문서](docs/fair-retry-main-study-design.md), 원본·해시는 [제출 재현성 가이드](docs/submission-reproducibility.md)에 있습니다.
+
+**초기 비교 — `aligned_v3` (2026-10-21 수집):** Fixed에 재시도가 없는 조건으로 **Fixed 210/714 (29.4%)**, **EXIT-LINK 487/714 (68.2%)**, 차이 **+38.8%p**입니다. 비교 조건이 달라 최종 결론에는 `fair_retry_v1`을 사용합니다. 분석 기준·제외 조건·제한 사항은 [연구 준비 문서](docs/aligned-v3-readiness.md)를 확인하세요.
+
+두 결과 모두 로컬 loopback 실험 결과일 뿐 실제 재난 환경의 성공률이나 대피 완료율을 의미하지 않습니다. 프론트엔드 Analytics 화면은 `fair_retry_v1`을 기본으로, `aligned_v3`를 `?study=aligned_v3`로 표시합니다.
 
 ## 공개 웹 데모 관련 안내
 
