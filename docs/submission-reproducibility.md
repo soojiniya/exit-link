@@ -1,6 +1,6 @@
 # 제출 재현성 및 외부 연구 원본
 
-기준 코드: GitHub `main` 커밋 `570b8100d4ae0f95e1f0645edd23acc4078d8df0`. 이 문서는 코드 실행·화면 빌드와 연구 원본 대조를 구분합니다. 건물·화재는 가상 데이터이고, `aligned_v3`는 localhost 실제 TCP 실험입니다. 실제 재난 환경의 성능 또는 대피 안전성을 증명하지 않습니다.
+기준 코드: GitHub `main`의 `fair_retry_v1` 실험 코드 병합 이후(`research/fair-fixed-retry` 커밋 `3a40f536094db8d85b4d42c6cac35f603d0108d7` 포함). 이 문서는 코드 실행·화면 빌드와 연구 원본 대조를 구분합니다. 건물·화재는 가상 데이터이고, `fair_retry_v1`(최종 공정 비교)과 `aligned_v3`(초기 비교)는 localhost 실제 TCP 실험입니다. 실제 재난 환경의 성능 또는 대피 안전성을 증명하지 않습니다.
 
 ## 새 clone만으로 가능한 작업
 
@@ -17,7 +17,7 @@ npm run verify
 npm run build
 ```
 
-`npm run verify`는 `typecheck`, `verify:layout`, `verify:state`, `verify:public`, `verify:responsive`를 실행합니다. Git에 포함된 `frontend/public/replay/{manifest,t000,t010,t012}.json`과 `frontend/src/data/study/aligned-v3-study.json`으로 화면·빌드를 실행할 수 있습니다. 이 파일만으로 **원시 실험 재현 또는 독립적인 원본 대조가 완료되지는 않습니다**. Python 전체 테스트에는 localhost TCP 테스트가 포함되며 바인딩이 제한된 환경에서는 통과를 주장하지 않습니다. Windows 통합 실행기 `scripts/verify_stage5.py`는 별도의 `data/measured/stage5-tests-*` 결과를 만들고 실제 TCP를 사용하므로 기본 읽기 전용 검사와 구분합니다.
+`npm run verify`는 `typecheck`, `verify:layout`, `verify:state`, `verify:building-retry`, `verify:public`, `verify:responsive`를 실행합니다. `npm run verify:fair-retry`는 원본 없이 `fair_retry_v1` 요약 JSON의 정적 검사를 수행합니다. Git에 포함된 `frontend/public/replay/{manifest,t000,t010,t012}.json`, `frontend/src/data/study/fair-retry-v1-study.json`, `frontend/src/data/study/aligned-v3-study.json`으로 화면·빌드를 실행할 수 있습니다. 이 파일만으로 **원시 실험 재현 또는 독립적인 원본 대조가 완료되지는 않습니다**. Python 전체 테스트에는 localhost TCP 테스트가 포함되며 바인딩이 제한된 환경에서는 통과를 주장하지 않습니다. 실제 TCP 테스트는 Windows 기준으로 검증되었고, Linux/macOS에서는 종료 직후 같은 포트 재바인딩(TIME_WAIT) 때문에 재시작·복구 테스트가 실패할 수 있습니다. `tests/test_fair_retry.py`의 실제 TCP 리허설 2개는 Windows에서 `EXIT_LINK_FAIR_REAL_TCP=1`을 지정했을 때만 실행됩니다. Windows 통합 실행기 `scripts/verify_stage5.py`는 별도의 `data/measured/stage5-tests-*` 결과를 만들고 실제 TCP를 사용하므로 기본 읽기 전용 검사와 구분합니다.
 
 ## 별도 보관 원본을 복원해야 가능한 검증
 
@@ -27,6 +27,7 @@ npm run build
 | --- | --- | --- |
 | `npm run verify:study` | `outputs/final-analysis-20261022-claude-7f3a2c/`의 `OUTPUT_SHA256SUMS.txt`, `stats_overall.csv`, `stats_by_stratum.csv`, `stats_by_fault_timing.csv`, `stats_by_condition.csv`, `stats_by_position_mcnemar.csv`, `latency_conditional.csv`, `latency_by_position.csv`, `overhead_detection.csv`, `exclusions.csv`, `integrity_report.json`, `hashes_after_check.json` | `OUTPUT_SHA256SUMS.txt` SHA-256 `ff1b57378a0f72996dee58cf64438af31dd0958c043034ee56d7524237f06ad8`; 개별 파일은 이 목록과 추적된 `aligned-v3-study.json`의 `provenance.files`에 기록 |
 | `npm run verify:replay` | `data/measured/v3-6d329cd9/{t000,t010,t012}/` 각각의 `trial.json`, `journal.jsonl`, `p/N1-0.jsonl`부터 `p/N6-5.jsonl`까지 | 추적된 `frontend/public/replay/t000.json`, `t010.json`, `t012.json`의 `provenance`에 파일별 SHA-256 기록 |
+| `npm run verify:fair-retry -- --analysis outputs/fair-retry-main-20261116` | `outputs/fair-retry-main-20261116/`의 `OUTPUT_SHA256SUMS.txt`, `summary.json`, `stats.csv`, `exclusions.csv` | `OUTPUT_SHA256SUMS.txt` SHA-256 `cf78d4f3764ad2becb63138b441e44edb30b97420aef1ec49c3488cb14f6d674`; 개별 파일은 추적된 `fair-retry-v1-study.json`의 `provenance.files`에 기록 |
 
 원본 대조에 필요한 REPLAY 셀의 대표 SHA-256(파일 바이트 기준):
 
@@ -49,6 +50,26 @@ npm run verify:replay
 
 `verify:study`는 분석 CSV 9개와 JSON 2개의 SHA-256, 정적 JSON의 모든 표 값과 무결성 메타데이터를 대조합니다. 보호 원본의 불변 여부는 복원된 `hashes_after_check.json`의 기록을 확인하는 것이며 전체 원시 셀을 재해시하지는 않습니다. `verify:replay`는 3셀의 trial·journal·노드 로그 해시 및 이벤트를 대조합니다. 두 명령 모두 읽기 전용입니다. `npm run import:study -- --force`는 추적된 정적 JSON을 **덮어쓰므로** 검증 용도로 사용하지 않습니다. 전체 480셀의 실험 재실행과 이 두 명령의 원본 대조는 서로 다른 작업입니다.
 
+## fair_retry_v1 원본 (최종 공정 비교)
+
+2026-11-16(KST)에 Windows에서 측정했습니다. 시드 `20261117`, 480셀(240블록 × 2방식), 실험 코드 커밋 `3a40f53`, 사전 등록 설계는 [fair-retry-main-study-design.md](fair-retry-main-study-design.md)입니다. 원본은 `.gitignore` 대상이며 별도 백업(로컬 1부, 클라우드 1부)에 보관합니다.
+
+| 대상 | 상대 경로 | 파일 수 · 크기(파일 내용) | 해시 목록 SHA-256 |
+| --- | --- | --- | --- |
+| 원시 데이터 | `data/measured/fair-retry/main-33919897/` | 4,921개 · 724,009,752 B | `727998b35e581519c4168b16a22ef4bf392e21d73017acd2bdc0849d58f6e565` |
+| 분석 결과 | `outputs/fair-retry-main-20261116/` | 4개 · 9,075 B | `e7f12f3e23856e3a4a4e66c31251dfd34863d4edab2e8ff13bf1d2a1b7fb3dbd` |
+
+해시 목록은 폴더 안 모든 파일을 `<sha256>  ./<상대 경로(/ 구분)>` 한 줄씩 경로 바이트 순으로 정렬한 UTF-8 텍스트이며, 위 값은 그 텍스트의 SHA-256입니다. 핵심 파일: `plan.json` `4439206536e4918ed6bc35052f9a8ab4a24685b453202b8ef35d6824f77f43ac`, 설계 해시(`plan.json`의 `design_sha256`, 추적된 JSON의 `plan_design_sha256`) `0209590b6a98e423de0201da77bc15b7519a56e136c98a9e7d912ce64be87e58`. `plan.json`은 480개 `trial.json`의 SHA-256 체크포인트를 담고 있어 재분석 시 자동 대조됩니다.
+
+```powershell
+# 원본 복원 후 프로젝트 루트에서. 새 출력 폴더에만 씁니다(이미 있으면 중단).
+.\.venv\Scripts\python.exe scripts/analyze_fair_retry.py data/measured/fair-retry/main-33919897 --out outputs/fair-retry-reanalysis
+Set-Location frontend
+npm run verify:fair-retry -- --analysis outputs/fair-retry-main-20261116
+```
+
+재분석 결과의 `stats.csv`와 `exclusions.csv`는 원본과 같은 SHA-256이어야 합니다. `summary.json`에는 실행 폴더 절대경로와 run ID가 들어 있어 경로가 다르면 해시가 달라집니다. `plan.json`의 `source_sha256`은 Windows 체크아웃(CRLF) 기준이며, 소스·런타임이 다르면 `prepare_fair_retry.py --execute`가 기존 계획의 이어 실행을 거부합니다(재분석에는 영향 없음). `npm run import:fair-retry -- --force`는 추적된 JSON을 **덮어쓰므로** 검증 용도로 사용하지 않습니다.
+
 ## LIVE, REPLAY, CINEMATIC 및 이력
 
 - **LIVE:** 로컬 FastAPI·WebSocket 및 독립 TCP 노드의 현재 관측 상태. 실험 제어는 로컬에서 별도 활성화 및 토큰이 필요합니다.
@@ -67,8 +88,6 @@ EXIT_LINK_PUBLIC_PREVIEW_ORIGIN=https://exit-link-git-integrate-p1-final-present
 
 둘 다 정확한 HTTPS Origin으로 지정하며 경로·끝 슬래시·와일드카드를 넣지 않습니다. Preview가 필요 없으면 두 번째 변수를 생략할 수 있습니다. Vercel 프론트엔드는 `frontend/`를 루트로 사용하고 `VITE_DEMO_MODE=1`, `VITE_PUBLIC_READONLY_API=1`, `VITE_API_ORIGIN=https://exit-link-api.onrender.com` 같은 빌드 환경변수를 배포 프로젝트에서 지정해야 공개 읽기 전용 API와 연결됩니다. 변수 값과 배포 커밋은 실제 Vercel·Render 설정에서 확인해야 하며 Git 파일만으로 운영 배포 상태를 증명할 수 없습니다. `public_app.py`에는 GET과 Origin 제한 WebSocket만 있고 실험 제어 라우트가 없습니다. Render에 로컬 제어 토큰을 설정하지 않습니다.
 
-## P2: `loadBuilding()` 타이머 개선 설계 (이번 변경에 코드 수정 없음)
+## P2: `loadBuilding()` 타이머 정리 (PR #6에서 반영됨)
 
-현재 `frontend/src/realtime/socket.ts`의 실패 분기는 3초 후 자기 자신을 다시 호출하지만, 타이머 ID를 보관하거나 `fetch`를 취소하지 않습니다. `frontend/src/App.tsx` 효과는 REPLAY 진입 시 WebSocket만 중단합니다. 따라서 라우트 전환·재마운트 중 기존 재시도와 새 요청이 겹칠 수 있습니다.
-
-후속 코드 변경 시 건물 로더를 시작/중단 가능한 단일 세션으로 만들고, 세션별 `AbortController`와 재시도 타이머 ID를 보유합니다. 새 시작 전에 이전 세션의 타이머를 지우고 요청을 취소합니다. 효과 cleanup과 REPLAY 전환 때도 동일하게 정리하며, 완료 응답은 활성 세션 ID가 일치할 때만 스토어에 반영합니다. `AbortError`는 연결 오류로 표시하거나 재시도하지 않습니다. `eventStream`의 시작/중단 책임은 그대로 둡니다. 회귀 테스트는 연속 실패 후 라우트 전환, 느린 응답 뒤 취소, 재진입, 공개 모드에서 요청 중복·타이머 잔존 여부를 확인해야 합니다.
+`frontend/src/realtime/socket.ts`의 `loadBuilding()`은 세션별 `AbortController`와 재시도 타이머를 보유하며, 새 시작·cleanup 시 이전 세션의 요청을 취소하고 타이머를 지웁니다. 회귀 검사는 `npm run verify:building-retry`(`npm run verify`에 포함)입니다.
