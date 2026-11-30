@@ -11,6 +11,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, m
 
 from exit_link.fault_detection.models import Advertisement
 from exit_link.evacuation.models import Guidance, GuidanceReceipt
+from exit_link.topology.models import MAX_COMMUNICATION_NODES
 
 MAX_FRAME_BYTES = 65536
 
@@ -81,7 +82,8 @@ class Heartbeat(WireModel):
     source: str
     destination: str
     probe_id: UUID = Field(default_factory=uuid4)
-    advertisements: list[Advertisement] = Field(default_factory=list, max_length=6)
+    # One advertisement per topology node (gossip of the whole link-state database).
+    advertisements: list[Advertisement] = Field(default_factory=list, max_length=MAX_COMMUNICATION_NODES)
 
 
 class HeartbeatReply(WireModel):
@@ -89,7 +91,8 @@ class HeartbeatReply(WireModel):
     source: str
     destination: str
     probe_id: UUID
-    advertisements: list[Advertisement] = Field(default_factory=list, max_length=6)
+    # One advertisement per topology node (gossip of the whole link-state database).
+    advertisements: list[Advertisement] = Field(default_factory=list, max_length=MAX_COMMUNICATION_NODES)
 
 
 class StatusRequest(WireModel):

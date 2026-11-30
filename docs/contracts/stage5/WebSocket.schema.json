@@ -270,8 +270,8 @@
           "items": {
             "$ref": "#/$defs/CommunicationNode"
           },
-          "maxItems": 6,
-          "minItems": 6,
+          "maxItems": 64,
+          "minItems": 2,
           "title": "Nodes",
           "type": "array"
         },

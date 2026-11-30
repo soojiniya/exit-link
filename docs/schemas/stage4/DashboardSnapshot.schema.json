@@ -253,8 +253,8 @@
           "items": {
             "$ref": "#/$defs/CommunicationNode"
           },
-          "maxItems": 6,
-          "minItems": 6,
+          "maxItems": 64,
+          "minItems": 2,
           "title": "Nodes",
           "type": "array"
         },
@@ -1137,7 +1137,7 @@
           "type": "string"
         },
         "floor": {
-          "maximum": 3,
+          "maximum": 10,
           "minimum": 1,
           "title": "Floor",
           "type": "integer"
