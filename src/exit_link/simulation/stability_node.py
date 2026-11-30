@@ -1,7 +1,8 @@
 """Stability-test launcher: the normal resilient TCP node plus Heartbeat RTT logging.
 
 Used only by scripts/stability_10f.py. It wraps the ``exchange`` name that
-``fault_detection.heartbeat`` calls for each probe, times the call and prints one
+``fault_detection.heartbeat`` calls for each one-shot probe and
+``PersistentChannel.exchange`` used by persistent probes, times the call and prints one
 ``heartbeat_rtt`` JSON line next to the node's own log. Routing, retry, Heartbeat
 state and all other behavior are the unmodified ``exit_link.communication`` node.
 """
@@ -11,15 +12,23 @@ import time
 
 
 def install(node_id):
+    from exit_link.communication import protocol
     from exit_link.fault_detection import heartbeat
 
     original = heartbeat.exchange
+    original_channel = protocol.PersistentChannel.exchange
 
     async def timed_exchange(host, port, request, timeout):
+        return await timed(lambda: original(host, port, request, timeout), request)
+
+    async def timed_channel_exchange(self, request, timeout):
+        return await timed(lambda: original_channel(self, request, timeout), request)
+
+    async def timed(call, request):
         started = time.perf_counter_ns()
         ok, failure = False, None
         try:
-            response = await original(host, port, request, timeout)
+            response = await call()
             ok = True
             return response
         except BaseException as exc:
@@ -36,7 +45,8 @@ def install(node_id):
                 record["failure"] = failure
             print(json.dumps(record), flush=True)
 
-    heartbeat.exchange = timed_exchange
+    heartbeat.exchange = timed_exchange  # one-shot probes (default)
+    protocol.PersistentChannel.exchange = timed_channel_exchange  # persistent probes (opt-in)
 
 
 def main():

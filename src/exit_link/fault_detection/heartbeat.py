@@ -5,19 +5,26 @@ from dataclasses import asdict
 
 from pydantic import ValidationError
 
-from exit_link.communication.protocol import Heartbeat, HeartbeatReply, ProtocolError, exchange, utc_now
+from exit_link.communication.protocol import (
+    Heartbeat, HeartbeatReply, PersistentChannel, ProtocolError, exchange, utc_now,
+)
 from exit_link.fault_detection.models import Advertisement
 from exit_link.fault_detection.state import LinkStateDatabase, NeighborState
 
 
 class HeartbeatService:
-    def __init__(self, node_id, topology, config, log):
+    def __init__(self, node_id, topology, config, log, persistent=False):
         self.node_id, self.config, self.log = node_id, config, log
         self.nodes = {node.id: node for node in topology.nodes}
+        # Opt-in: reuse one TCP stream per neighbour instead of one connection per probe.
+        # Off by default, which keeps the verified one-shot probe path unchanged.
+        self.persistent = persistent
         self.database = LinkStateDatabase(topology, node_id, config.state_ttl)
         self.states = {neighbor: NeighborState() for neighbor in sorted(self.database.neighbors[node_id])}
         self.epoch, self.sequence = time.time_ns(), 0
         self.task = None
+        self.channels = ({neighbor: PersistentChannel(self.nodes[neighbor].host, self.nodes[neighbor].port)
+                          for neighbor in self.states} if persistent else {})
         self.publish()
 
     def publish(self):
@@ -45,7 +52,14 @@ class HeartbeatService:
         request = Heartbeat(source=self.node_id, destination=neighbor, advertisements=self.database.snapshot())
         reason = None
         try:
-            response = await exchange(peer.host, peer.port, request, self.config.timeout)
+            if self.persistent:
+                channel = self.channels[neighbor]
+                opened = channel.opened
+                response = await channel.exchange(request, self.config.timeout)
+                if channel.opened != opened:
+                    self.log("heartbeat_connection_opened", neighbor=neighbor, connections=channel.opened)
+            else:
+                response = await exchange(peer.host, peer.port, request, self.config.timeout)
             if not isinstance(response, HeartbeatReply) or (
                 response.source != neighbor or response.destination != self.node_id or response.probe_id != request.probe_id
             ):
@@ -53,6 +67,8 @@ class HeartbeatService:
             self.merge(response.advertisements)
         except (OSError, ProtocolError, ValidationError) as exc:
             reason = getattr(exc, "reason", type(exc).__name__)
+            if self.persistent:
+                await self.channels[neighbor].close()  # never reuse a stream after a failed probe
         state = self.states[neighbor]
         before, after, duration = state.observe(reason is None, time.monotonic(), self.config)
         if before != after:
@@ -75,6 +91,8 @@ class HeartbeatService:
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
             self.task = None
+        for channel in self.channels.values():
+            await channel.close()
 
     def status(self):
         return {neighbor: asdict(state) for neighbor, state in self.states.items()}

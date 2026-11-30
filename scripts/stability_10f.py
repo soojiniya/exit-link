@@ -41,6 +41,7 @@ PROFILE = "10f"
 SOURCE, DESTINATION, FAULT = "N1", "N20", "N10"
 FAULT_NEIGHBOURS = ("N8", "N9", "N12")
 # 3f values (LocalCluster defaults) with only state_ttl varied in phase A.
+HEARTBEAT_PERSISTENT = False  # set from --heartbeat-mode
 BASE = dict(timeout=1.5, heartbeat_interval=0.1, heartbeat_timeout=0.15, failure_threshold=2, recovery_threshold=2)
 
 
@@ -201,7 +202,7 @@ async def cooldown(limit, max_wait):
 def scan_logs(cluster, since_ns=None):
     """Counts and RTTs from every node log of this cluster."""
     transitions, rtt, rtt_by_link, probes, failed_probes, updates, lines, size = [], [], defaultdict(list), Counter(), Counter(), 0, 0, 0
-    causes, failure_times = Counter(), []
+    causes, failure_times, reconnects = Counter(), [], Counter()
     for entry in cluster.history:
         path = cluster.directory / entry["log"]
         size += path.stat().st_size
@@ -224,6 +225,10 @@ def scan_logs(cluster, since_ns=None):
                         failure_times.append(record["monotonic_ns"])
                 elif '"state_updated"' in line:
                     updates += 1
+                elif '"heartbeat_connection_opened"' in line:
+                    record = json.loads(line)
+                    if since_ns is None or record["monotonic_ns"] >= since_ns:
+                        reconnects[record["node"]] += 1
                 elif '"neighbor_' in line:
                     record = json.loads(line)
                     if since_ns is None or record["monotonic_ns"] >= since_ns:
@@ -232,7 +237,7 @@ def scan_logs(cluster, since_ns=None):
                             "detection_since_first_failure_ms")})
     return {"transitions": transitions, "rtt": rtt, "rtt_by_link": rtt_by_link, "probes": probes,
             "failed_probes": failed_probes, "state_updated_lines": updates, "log_lines": lines, "log_bytes": size,
-            "failure_causes": causes, "failure_times": failure_times}
+            "failure_causes": causes, "failure_times": failure_times, "heartbeat_connections_opened": reconnects}
 
 
 def retry_log_counts(cluster):
@@ -260,7 +265,7 @@ def retry_log_counts(cluster):
 
 def make_cluster(directory, ttl, relay_delay=0.0):
     cluster = LocalCluster(directory, relay_delay=relay_delay, profile=PROFILE,
-                           settings=ClusterSettings(**BASE, state_ttl=ttl))
+                           settings=ClusterSettings(**BASE, state_ttl=ttl, heartbeat_persistent=HEARTBEAT_PERSISTENT))
     cluster.node_module = "exit_link.simulation.stability_node"
     cluster.evidence_events = False  # 20 nodes x minutes of gossip: keep JSONL logs, not one huge JSON
     return cluster
@@ -416,6 +421,8 @@ async def phase_normal(root, ttl, duration, poll_interval):
             "working_set_mb_per_node_peak": summary(m[-1][1] for m in memory.values() if m and m[-1][1]),
             "working_set_mb_all_nodes_last": round(sum(m[-1][0] for m in memory.values() if m and m[-1][0]), 1),
             "heartbeat_failure_causes": dict(logs["failure_causes"]),
+            # Persistent mode only: streams opened during the measured window (0 = no reconnects).
+            "heartbeat_connections_opened_in_window": sum(logs["heartbeat_connections_opened"].values()),
             "heartbeat_failures_per_10s": dict(sorted(Counter(
                 int((t - measure_from) / 1e10) * 10 for t in logs["failure_times"]).items())),
             "neighbor_transition_counts": dict(Counter(t["event"] for t in logs["transitions"])),
@@ -594,15 +601,18 @@ async def main():
     parser.add_argument("--poll-interval", type=float, default=1.0,
                         help="seconds between status sweeps of all 20 nodes in phase A")
     parser.add_argument("--cooldown-time-wait", type=int, default=2000)
+    parser.add_argument("--heartbeat-mode", choices=("oneshot", "persistent"), default="oneshot")
     parser.add_argument("--cooldown-max", type=float, default=240)
     args = parser.parse_args()
+    global HEARTBEAT_PERSISTENT
+    HEARTBEAT_PERSISTENT = args.heartbeat_mode == "persistent"
     if args.out.exists():
         raise SystemExit(f"STOP: {args.out} already exists")
     args.out.mkdir(parents=True)
     ttls = [float(v) for v in args.ttls.split(",")]
     report = {"profile": PROFILE, "started_at": now_wall().isoformat(), "python": sys.version,
               "platform": platform.platform(), "logical_cpus": os.cpu_count(),
-              "base_settings": BASE, "phases": {}}
+              "base_settings": BASE | {"heartbeat_persistent": HEARTBEAT_PERSISTENT}, "phases": {}}
     path = args.out / "summary.json"
     save = lambda: path.write_text(json.dumps(report, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     report["options"] = {k: str(v) for k, v in vars(args).items()}

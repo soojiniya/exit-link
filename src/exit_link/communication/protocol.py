@@ -242,3 +242,42 @@ async def exchange(host: str, port: int, request: WireModel, timeout: float = 5,
         return RESPONSE.validate_python(await read_frame(reader, timeout))
     finally:
         await close_writer(writer)
+
+
+class PersistentChannel:
+    """One reusable TCP stream to a single peer for Heartbeat probes (opt-in).
+
+    The default one-shot ``exchange`` opens and closes a connection per request; the
+    server closes first, so every probe leaves a TIME_WAIT entry on the server port.
+    A channel keeps the stream open across probes and only reconnects after a
+    failure. Connect, write and read use the same per-call timeout as ``exchange``,
+    and connect failures raise the same ``ConnectionFailed``. Any error or timeout
+    closes the stream, so a late reply can never be read by the next probe.
+    """
+
+    def __init__(self, host: str, port: int):
+        if host != "127.0.0.1":
+            raise ValueError("Only IPv4 loopback is supported")
+        self.host, self.port = host, port
+        self.reader = self.writer = None
+        self.opened = 0  # connections established over the channel's lifetime
+
+    async def exchange(self, request: WireModel, timeout: float):
+        if self.writer is None:
+            try:
+                self.reader, self.writer = await asyncio.wait_for(
+                    asyncio.open_connection(self.host, self.port), timeout)
+            except OSError as exc:
+                raise ConnectionFailed(self.host, self.port, exc) from exc
+            self.opened += 1
+        try:
+            await write_frame(self.writer, request, timeout)
+            return RESPONSE.validate_python(await read_frame(self.reader, timeout))
+        except BaseException:
+            await self.close()
+            raise
+
+    async def close(self):
+        writer, self.reader, self.writer = self.writer, None, None
+        if writer is not None:
+            await close_writer(writer)

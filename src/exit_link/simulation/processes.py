@@ -56,6 +56,8 @@ class ClusterSettings:
     failure_threshold: int = 2
     recovery_threshold: int = 2
     state_ttl: float = 3.0
+    # Opt-in persistent Heartbeat streams; False keeps the verified 3f command unchanged.
+    heartbeat_persistent: bool = False
 
     def __post_init__(self):
         HeartbeatConfig(self.heartbeat_interval, self.heartbeat_timeout, self.failure_threshold,
@@ -69,7 +71,8 @@ class ClusterSettings:
                 "--heartbeat-interval", number(self.heartbeat_interval),
                 "--heartbeat-timeout", number(self.heartbeat_timeout),
                 "--failure-threshold", str(self.failure_threshold),
-                "--recovery-threshold", str(self.recovery_threshold), "--state-ttl", number(self.state_ttl)]
+                "--recovery-threshold", str(self.recovery_threshold), "--state-ttl", number(self.state_ttl),
+                *(["--heartbeat-persistent"] if self.heartbeat_persistent else [])]
 
 
 class LocalCluster:
