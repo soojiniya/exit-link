@@ -135,11 +135,11 @@ def test_exit_link_excludes_only_an_exactly_located_link():
 
 def test_exit_link_timeout_at_the_source_never_names_a_link():
     node, seen, logs = fake_node([("timeout", "N1"), "ack"])
-    started = time.monotonic()
+    started = time.perf_counter()
     result = run(node, send(), method="exit_link", settle_s=0.2)
     assert result.success
     assert seen[1] == ROUTE                              # nothing excluded: the initial route is still available
-    assert time.monotonic() - started >= 0.2             # bounded wait for fresh Heartbeat state
+    assert time.perf_counter() - started >= 0.17            # bounded wait (30 ms Windows clock slack) for fresh Heartbeat state
     retry = next(f for e, f in logs if e == "retry_scheduled")
     assert retry["failure_location"] == "unknown_downstream" and retry["failed_link"] is None and not retry["excluded"]
     result_log = next(f for e, f in logs if e == "delivery_result")
@@ -153,10 +153,10 @@ def test_exit_link_reroutes_once_heartbeat_reports_the_failure():
         database.down.add("N10")  # Heartbeat confirms N10 while the attempt times out
         return ("timeout", "N1")
     node, seen, logs = fake_node([fail_then_mark, "ack"], database=database)
-    started = time.monotonic()
+    started = time.perf_counter()
     result = run(node, send(), method="exit_link", settle_s=0.5)
     assert result.success and "N10" not in seen[1]
-    assert time.monotonic() - started < 0.4              # state already changed: no full wait
+    assert time.perf_counter() - started < 0.4              # state already changed: no full wait
     assert next(f for e, f in logs if e == "delivery_result")["pre_retry_waits"][0]["state_changed"] is True
 
 
@@ -189,7 +189,7 @@ def row(ack=False, duplicate=False, attempts=1):
     tries = [dict(number=i + 1, route=ROUTE, outcome="timeout", duration_ms=1.0) for i in range(attempts)]
     if ack:
         tries[-1]["outcome"] = "ack"
-    raw = dict(attempts=tries, ack=dict(duplicate=duplicate) if ack else None)
+    raw = dict(attempts=tries, ack=dict(duplicate=duplicate) if ack else None, elapsed_ms=100.0)
     return dict(message_id="m", ack_received=ack, raw_response=raw)
 
 
@@ -275,9 +275,116 @@ def test_exchange_uses_the_connect_limit_only_when_given(monkeypatch):
     request = protocol.StatusRequest()
 
     async def elapsed(**kwargs):
-        started = time.monotonic()
+        started = time.perf_counter()
         with pytest.raises(protocol.ConnectionFailed):
             await protocol.exchange("127.0.0.1", 9, request, **kwargs)
-        return time.monotonic() - started
-    assert asyncio.run(elapsed(timeout=0.3)) >= 0.29                       # default: the single timeout
+        return time.perf_counter() - started
+    assert asyncio.run(elapsed(timeout=0.3)) >= 0.27                       # default: the single timeout
     assert asyncio.run(elapsed(timeout=5, connect_timeout=0.05)) < 1.0      # opt-in: the connect limit
+
+
+# ---------------------------------------------------------------- stage 5: A (deadline), B (waits), C (hold)
+# Timing assertions use perf_counter; asyncio sleeps follow time.monotonic, whose Windows
+# resolution is ~15.6 ms, so lower bounds carry a 30 ms slack.
+def test_client_outwaits_the_delivery_deadline_and_window_covers_it():
+    s = ten_floor.SETTINGS
+    assert s["client_timeout_seconds"] == 7.5 and s["retry_policy"]["shared"]["deadline_seconds"] == 6.0
+    assert s["observation_window_seconds"] == 9
+    ten_floor.validate_settings(s)
+    bad = json.loads(json.dumps(s))
+    bad["client_timeout_seconds"] = 6
+    with pytest.raises(ValueError):
+        ten_floor.validate_settings(bad)
+
+
+def test_running_attempt_is_cut_at_the_deadline_and_every_attempt_is_reported():
+    """Regression for the stage-4 cell where the client gave up first and the attempts were lost:
+    the source now always answers by the deadline, before the client's longer limit."""
+    for method, heartbeat in (("fixed_retry", False), ("exit_link", True)):
+        node, seen, logs = fake_node([("timeout", "N1"), "ack"], heartbeat=heartbeat, delay=0.7)
+        started = time.perf_counter()
+        result = run(node, send(), method=method, deadline_s=1.0, attempt_reserve_s=0.2, settle_s=0.0)
+        elapsed = time.perf_counter() - started
+        assert elapsed < 1.15, method                      # well before a 1.0 + 1.5 s client limit
+        assert result.error.code == "deadline_exceeded" and not result.success
+        assert [a.outcome for a in result.attempts] == ["timeout", "deadline_cut"], method
+        assert next(f for e, f in logs if e == "delivery_result")["attempts"][-1]["outcome"] == "deadline_cut"
+
+
+def test_ack_after_the_deadline_is_never_a_success():
+    message = row(ack=True)
+    message["raw_response"]["elapsed_ms"] = 6200.0
+    result = ten_floor.classify_message(message, [arrival(5)], 10, True, deadline_ms=6000)
+    assert result["ack_after_deadline"] and not result["ack_within_deadline"]
+    assert result["outcome"] == "delivered_without_sender_ack"
+    message["raw_response"]["elapsed_ms"] = 900.0
+    assert ten_floor.classify_message(message, [arrival(5)], 10, True)["outcome"] == "success_fresh_ack"
+
+
+def test_equal_pause_mode_gives_both_methods_the_same_wait():
+    database = Database()
+
+    def fail_then_mark(message):
+        database.down.add("N10")
+        return ("timeout", "N1")
+    for method, heartbeat in (("fixed_retry", False), ("exit_link", True)):
+        node, seen, logs = fake_node([fail_then_mark, "ack"], heartbeat=heartbeat, database=database)
+        started = time.perf_counter()
+        run(node, send(), method=method, wait_mode="equal_pause", equal_pause_s=0.3)
+        waits = next(f for e, f in logs if e == "delivery_result")["pre_retry_waits"]
+        assert waits[0]["kind"] == "equal_pause" and waits[0]["waited_ms"] >= 299, method
+        assert time.perf_counter() - started >= 0.27  # exit_link does not leave early (30 ms Windows clock slack) on changed state
+        database.down.clear()
+    with pytest.raises(ValueError):
+        Policy10f(method="exit_link", wait_mode="random")
+
+
+def test_baseline_waits_are_recorded_as_information_gathering():
+    node, _, logs = fake_node([("timeout", "N1"), "ack"], heartbeat=False)
+    run(node, send(), method="fixed_retry")
+    assert next(f for e, f in logs if e == "delivery_result")["pre_retry_waits"] == []  # immediate, as in 3f
+    node, _, logs = fake_node([("timeout", "N1"), "ack"])
+    run(node, send(), method="exit_link", settle_s=0.05)
+    assert next(f for e, f in logs if e == "delivery_result")["pre_retry_waits"][0]["kind"] == "heartbeat_settle"
+
+
+def test_first_transmission_hold_delays_only_the_first_relay():
+    events = []
+
+    class Node:
+        node_id, relay_delay = "N8", 0.05
+
+        async def deliver_or_forward(self, message):
+            return message.payload
+
+        def log(self, event, message, **fields):
+            events.append((event, message.payload, fields))
+
+    node_10f.patch_first_transmission(Node)
+    node = Node()
+
+    def message(payload):
+        return protocol.Message(source="N1", destination="N20", payload=payload, route=ROUTE, ttl=48, hop_index=4, from_node="N6")
+
+    async def flow():
+        started = time.perf_counter()
+        await node.deliver_or_forward(message("first"))
+        first = time.perf_counter() - started
+        started = time.perf_counter()
+        await node.deliver_or_forward(message("retry"))
+        return first, time.perf_counter() - started
+    first, second = asyncio.run(flow())
+    assert first >= 0.035 and second < 0.03
+    assert [(e, p) for e, p, _ in events] == [("relay_wait", "first")]
+    assert events[0][2]["hold_mode"] == "first_transmission" and node.relay_delay == 0
+
+
+def test_hold_mode_and_wait_mode_reach_the_launcher_arguments():
+    custom = json.loads(json.dumps(ten_floor.SETTINGS))
+    custom["inflight_hold"]["mode"] = "persistent"
+    custom["retry_policy"]["shared"]["wait_mode"] = "equal_pause"
+    args = ten_floor.cluster_settings("fixed_retry", custom).arguments()
+    assert json.loads(args[args.index("--hold-10f") + 1]) == {"mode": "persistent"}
+    assert json.loads(args[args.index("--policy-10f") + 1])["wait_mode"] == "equal_pause"
+    argv = ["x", "node", "--hold-10f", '{"mode": "persistent"}', "--id", "N1"]
+    assert node_10f.take(argv, node_10f.HOLD_FLAG, required=False) == {"mode": "persistent"} and "--hold-10f" not in argv

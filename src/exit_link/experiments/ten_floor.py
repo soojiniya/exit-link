@@ -10,11 +10,20 @@ Only pilot plans can be prepared: the main study is not pre-registered yet.
 Per message the trial records, independently:
 * destination arrival (N20 ``received`` events, with the route that arrived) and
   whether arrival was observable at all;
-* the sender's ACK (DeliveryResult within the client deadline and the window),
-  the attempt that carried it and the ACK's ``duplicate`` flag;
+* the sender's ACK, whether it came within the 6 s delivery deadline (only that
+  counts as success), the attempt that carried it and the ACK's ``duplicate`` flag;
 * every attempt's route/outcome, located vs unlocated failures and pre-retry waits;
 and one outcome class: success_fresh_ack, success_duplicate_ack,
 delivered_without_sender_ack, not_delivered or delivery_unknown.
+
+Two different clocks, never mixed:
+* delivery deadline (6 s, per message, from the source's receipt of the request):
+  the retry budget and the success criterion. The source cuts any attempt still
+  running at 6 s; the client waits up to 7.5 s only so that the source's full record
+  (every attempt) always reaches it.
+* observation window (9 s, per cell, from the fault anchor): how long destination
+  arrivals are watched. An arrival after the deadline but inside the window is a
+  delivery without a timely ACK, never a success.
 """
 import asyncio
 import hashlib
@@ -53,12 +62,17 @@ STAGES = ("pilot",)
 SETTINGS = dict(
     profile=PROFILE, source=SOURCE, destination=DESTINATION, initial_route=INITIAL_ROUTE,
     ttl=48, max_retries=3, max_attempts=4, payload_bytes=256,
-    client_timeout_seconds=6, observation_window_seconds=9, secondary_fault_or_restart_seconds=1,
+    client_timeout_seconds=7.5, observation_window_seconds=9, secondary_fault_or_restart_seconds=1,
     send_offsets_seconds=[.05, .8, 2.5], inflight_followup_seconds=[.8, 2.5], scheduling_tolerance_ms=100,
     warmup_seconds=.6, relay_delay_seconds=0.0,
     # Provisional (to be fixed by pilot runs): node-specific hold that lets an in-flight
-    # fault land while message 1 waits at N8. Applied only in inflight cells, to both methods.
-    inflight_hold=dict(node=INFLIGHT_HOLD_NODE, seconds=0.3, status="provisional_pilot_value"),
+    # fault land while message 1 waits at N8. Applied only in inflight cells, identically to
+    # both methods. mode "persistent": every relay through N8 waits (all messages, all
+    # attempts); "first_transmission": only the first relay through N8 (message 1, attempt 1).
+    inflight_hold=dict(node=INFLIGHT_HOLD_NODE, seconds=0.3, mode="first_transmission",
+                       applies_to="inflight cells only, both methods",
+                       trigger="N8 relay_wait of message 1 attempt 1 -> kill N10",
+                       status="provisional_pilot_value"),
     node_hop_timeout_seconds=1.5, connect_timeout_seconds=None,
     heartbeat=dict(fixed_retry="disabled", exit_link="enabled_persistent_streams",
                    interval_seconds=.1, timeout_seconds=.15, failure_threshold=2, recovery_threshold=2,
@@ -66,11 +80,16 @@ SETTINGS = dict(
     retry_policy=dict(shared=dict(max_retries_after_first_attempt=3, retry_location="source_node_N1",
                                   retriable_errors=["connection_failed", "invalid_response", "timeout"],
                                   ttl_reservation="full_route_hops_before_every_attempt",
-                                  deadline_seconds=6.0, attempt_reserve_seconds=1.5),
-                      fixed_retry=dict(route="initial_route_only", backoff_seconds=0.0),
+                                  deadline_seconds=6.0, attempt_reserve_seconds=1.5,
+                                  attempt_cut_at_deadline=True,
+                                  # baseline: fixed retries immediately, exit_link waits <= settle (adaptive)
+                                  # equal_pause: both pause exactly equal_pause_seconds before every retry
+                                  wait_mode="baseline", equal_pause_seconds=0.5),
+                      fixed_retry=dict(route="initial_route_only", baseline_wait="none (immediate retry, as 3f)"),
                       exit_link=dict(route="heartbeat_link_state_conservative",
                                      exclusion="exactly_located_link_only (connection_failed/invalid_response)",
                                      timeout_handling="no_exclusion; wait <= settle_seconds for fresh state",
+                                     baseline_wait="adaptive Heartbeat settle (information gathering)",
                                      settle_seconds=0.5, settle_poll_seconds=0.05)),
     faults=dict(single_failure=[PRIMARY_FAULT], sequential_failures=[PRIMARY_FAULT, SECOND_FAULT],
                 restart=[PRIMARY_FAULT], no_route=list(NO_ROUTE_CUT)),
@@ -80,20 +99,33 @@ OUTCOMES = ("success_fresh_ack", "success_duplicate_ack", "delivered_without_sen
 FOREIGN_PROTOCOLS = ("fair_retry_v1", "aligned_v3", "study_v3", "main_study")
 
 
+def validate_settings(settings):
+    shared = settings["retry_policy"]["shared"]
+    if settings["client_timeout_seconds"] < shared["deadline_seconds"] + 1.0:
+        raise ValueError("The client must outwait the 6 s delivery deadline so no attempt record is lost")
+    if settings["inflight_hold"]["mode"] not in ("persistent", "first_transmission"):
+        raise ValueError("Unknown in-flight hold mode")
+    if settings["observation_window_seconds"] < max(settings["send_offsets_seconds"]) + shared["deadline_seconds"]:
+        raise ValueError("The observation window must cover every message's delivery deadline")
+    return settings
+
+
 def policy_for(method, settings=SETTINGS):
     shared, own = settings["retry_policy"]["shared"], settings["retry_policy"][method]
     return Policy10f(method=method, deadline_s=shared["deadline_seconds"], attempt_reserve_s=shared["attempt_reserve_seconds"],
-                     settle_s=own.get("settle_seconds", 0.5), settle_poll_s=own.get("settle_poll_seconds", 0.05),
-                     fixed_backoff_s=own.get("backoff_seconds", 0.0))
+                     wait_mode=shared["wait_mode"], equal_pause_s=shared["equal_pause_seconds"],
+                     settle_s=own.get("settle_seconds", 0.5), settle_poll_s=own.get("settle_poll_seconds", 0.05))
 
 
 @dataclass(frozen=True)
 class TenFloorSettings(ClusterSettings):
-    """ClusterSettings plus the launcher-only policy argument (stripped by node_10f)."""
+    """ClusterSettings plus launcher-only arguments (stripped by node_10f)."""
     policy_json: str = ""
+    hold_json: str = ""
 
     def arguments(self):
-        return [*super().arguments(), "--policy-10f", self.policy_json]
+        return [*super().arguments(), "--policy-10f", self.policy_json,
+                *(["--hold-10f", self.hold_json] if self.hold_json else [])]
 
 
 def cluster_settings(method, settings=SETTINGS):
@@ -102,7 +134,8 @@ def cluster_settings(method, settings=SETTINGS):
                             heartbeat_timeout=heartbeat["timeout_seconds"], failure_threshold=heartbeat["failure_threshold"],
                             recovery_threshold=heartbeat["recovery_threshold"], state_ttl=heartbeat["state_ttl_seconds"],
                             heartbeat_persistent=method == "exit_link", connect_timeout=settings["connect_timeout_seconds"],
-                            policy_json=json.dumps(asdict(policy_for(method, settings)), sort_keys=True))
+                            policy_json=json.dumps(asdict(policy_for(method, settings)), sort_keys=True),
+                            hold_json=json.dumps(dict(mode=settings["inflight_hold"]["mode"])))
 
 
 class TenFloorCluster(LocalCluster):
@@ -155,8 +188,11 @@ def source_hashes():
             for p in sorted(root.rglob("*")) if p.is_file() and p.suffix in (".py", ".json")}
 
 
-def prepare(directory, repetitions=2, seed=20261201, stage="pilot", only=None, settings=SETTINGS):
-    """Paired, counterbalanced schedule (same rule as the 3f study), pilot only."""
+def prepare(directory, repetitions=2, seed=20261201, stage="pilot", only=None, settings=SETTINGS, variant="baseline",
+            design=None):
+    """Paired, counterbalanced schedule (same rule as the 3f study), pilot only. The variant
+    label and design note are recorded before any cell runs."""
+    validate_settings(settings)
     if stage not in STAGES:
         raise ValueError("Only pilot plans are allowed; the 10f main study is not pre-registered")
     if repetitions < 1 or repetitions > 20:
@@ -182,6 +218,8 @@ def prepare(directory, repetitions=2, seed=20261201, stage="pilot", only=None, s
     plan = dict(schema_version="1.0", protocol_version=PROTOCOL, purpose=PURPOSE, stage=stage, run_id=str(uuid4()),
                 prepared_at=now(), status="prepared_not_executed", seed=seed, repetitions=repetitions,
                 building_id=building.building_id, topology_id=topology.topology_id, profile=PROFILE,
+                variant=variant, design=design, strata=[list(x) for x in selected],
+                cells_planned=len(schedule), messages_per_cell=3,
                 methods=list(METHODS), schedule=schedule, settings=json.loads(json.dumps(settings)),
                 source_sha256=source_hashes(), completed={})
     atomic_json(directory / "plan.json", plan)
@@ -189,12 +227,17 @@ def prepare(directory, repetitions=2, seed=20261201, stage="pilot", only=None, s
 
 
 # ---------------------------------------------------------------- classification
-def classify_message(row, destination_events, cutoff, destination_observable):
-    """Independent arrival and ACK facts, then one outcome class (see module docstring)."""
+def classify_message(row, destination_events, cutoff, destination_observable, deadline_ms=6000.0):
+    """Independent arrival and ACK facts, then one outcome class (see module docstring).
+    Success needs the sender's ACK within the delivery deadline; a later ACK is recorded
+    (``ack_after_deadline``) but never counted as success."""
     arrivals = [e for e in destination_events if e.get("event") == "received" and e.get("message_id") == row["message_id"]]
     on_time = [e for e in arrivals if cutoff is None or e["benchmark_perf_ns"] <= cutoff]
     attempts = (row.get("raw_response") or {}).get("attempts") or []
-    ack = (row.get("raw_response") or {}).get("ack") if row.get("ack_received") else None
+    raw = row.get("raw_response") or {}
+    node_elapsed = raw.get("elapsed_ms")
+    within = bool(row.get("ack_received") and node_elapsed is not None and node_elapsed <= deadline_ms)
+    ack = raw.get("ack") if within else None
     delivered = bool(on_time)
     if delivered:
         observation = "observed"
@@ -208,7 +251,7 @@ def classify_message(row, destination_events, cutoff, destination_observable):
     arrived_attempt = next((a["number"] for a in attempts for r in arrived_routes if a.get("route") == r), None)
     duplicate = bool(ack and ack.get("duplicate"))
     ack_attempt = attempts[-1]["number"] if ack and attempts else None
-    if row.get("ack_received"):
+    if within:
         outcome = "success_duplicate_ack" if duplicate else "success_fresh_ack"
     elif delivered:
         outcome = "delivered_without_sender_ack"
@@ -217,13 +260,15 @@ def classify_message(row, destination_events, cutoff, destination_observable):
     else:
         outcome = "delivery_unknown"
     return dict(
+        ack_within_deadline=within, ack_after_deadline=bool(row.get("ack_received") and not within),
+        source_elapsed_ms=node_elapsed, deadline_ms=deadline_ms,
         delivered_observed=delivered, destination_observation=observation, destination_received_count=len(arrivals),
         received_after_window_count=len(arrivals) - len(on_time), arrived_routes=arrived_routes,
         arrived_by_attempt=arrived_attempt, ack_attempt=ack_attempt, ack_duplicate=duplicate if ack else None,
         first_attempt_outcome=attempts[0]["outcome"] if attempts else None, attempt_count=len(attempts),
         attempts=[dict(number=a["number"], route=a["route"], outcome=a["outcome"], duration_ms=a["duration_ms"])
                   for a in attempts],
-        new_delivery_via_retry=bool(row.get("ack_received") and not duplicate and ack_attempt and ack_attempt > 1),
+        new_delivery_via_retry=bool(within and not duplicate and ack_attempt and ack_attempt > 1),
         outcome=outcome)
 
 
@@ -322,6 +367,7 @@ async def run_cell(directory, specification, settings=SETTINGS):
         record.update(observation_ended_perf_ns=actual, observation_end_lateness_ms=(actual - target) / 1e6)
 
     try:
+        record["machine_tcp_before"] = await control(tcp_states)
         atomic_json(directory / "trial.json", record)
         cluster = await control(TenFloorCluster, directory / "p", method, settings, holds)
         started = time.perf_counter_ns()
@@ -386,6 +432,11 @@ async def run_cell(directory, specification, settings=SETTINGS):
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
         if cluster is not None:
+            killed = {f["node"] for f in record["faults"]} - ({PRIMARY_FAULT} if record.get("restart") else set())
+            record["unexpected_exits"] = {node: process.returncode for node, process in cluster.processes.items()
+                                          if node not in killed and process.poll() is not None}
+            if record["unexpected_exits"]:
+                record["comparable"] = False
             try:
                 await cluster.close()
                 record["cleanup"]["normal_stop_confirmed"] = True
@@ -402,15 +453,56 @@ async def run_cell(directory, specification, settings=SETTINGS):
             if not (record["cleanup"].get("normal_stop_confirmed") and record["cleanup"]["all_owned_processes_exited"]
                     and all(p["available"] for p in record["cleanup"]["ports"])):
                 record["comparable"] = False
-            observe(record, cluster, faulted)
+            observe(record, cluster, faulted, settings)
+            record["machine_tcp_after"] = await control(tcp_states)
         controls.shutdown(wait=True)
         record["ended_at"] = now()
         atomic_json(directory / "trial.json", record)
     return record
 
 
-def observe(record, cluster, faulted):
+def tcp_states():
+    """Machine-wide TCP state counts (read-only; netstat on Windows, /proc on Linux)."""
+    import os
+    import subprocess
+    states = Counter()
+    try:
+        if os.name == "nt":
+            out = subprocess.run(["netstat", "-ano", "-p", "tcp"], capture_output=True, timeout=20).stdout
+            for line in out.decode("utf-8", "replace").splitlines():
+                parts = line.split()
+                if len(parts) == 5 and parts[0] == "TCP":
+                    states[parts[3]] += 1
+        else:
+            names = {"01": "ESTABLISHED", "06": "TIME_WAIT", "0A": "LISTENING", "08": "CLOSE_WAIT"}
+            for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+                if Path(table).exists():
+                    for line in Path(table).read_text().splitlines()[1:]:
+                        states[names.get(line.split()[3], line.split()[3])] += 1
+    except (OSError, subprocess.SubprocessError) as exc:
+        return dict(error=f"{type(exc).__name__}: {exc}")
+    return dict(states)
+
+
+def percentile(values, q):
+    values = sorted(values)
+    if not values:
+        return None
+    return values[min(len(values) - 1, max(0, round(q * len(values) + 0.5) - 1))]
+
+
+def attempt_windows(source_events, message_id):
+    """perf_ns start of every attempt from the source's own route events."""
+    starts = {}
+    for e in source_events:
+        if e.get("message_id") == message_id and e.get("event") in ("route_selected", "route_changed", "route_reused"):
+            starts.setdefault(e.get("attempt"), e["benchmark_perf_ns"])
+    return starts
+
+
+def observe(record, cluster, faulted, settings=SETTINGS):
     """Post-cell reading of the node logs (never modifies them)."""
+    deadline_ms = settings["retry_policy"]["shared"]["deadline_seconds"] * 1000
     cutoff = record.get("scheduled_observation_end_perf_ns")
     begin = record.get("window_start_perf_ns")
     events, unreadable = [], []
@@ -426,11 +518,25 @@ def observe(record, cluster, faulted):
     for row in record["messages"]:
         if cutoff and row["completed_perf_ns"] > cutoff and row["ack_received"]:
             row.update(ack_received=False, ack_received_after_window=True)
-        row.update(classify_message(row, destination, cutoff, observable))
+        row.update(classify_message(row, destination, cutoff, observable, deadline_ms))
         source_log = [e for e in events if e.get("node") == SOURCE and e.get("message_id") == row["message_id"]]
         result = next((e for e in source_log if e.get("event") == "delivery_result"), {})
         row["retry_failures"] = result.get("failures")
         row["pre_retry_waits"] = result.get("pre_retry_waits")
+        # Did a retry join a still-pending earlier attempt (duplicate_pending) or hit a cached ACK?
+        starts = attempt_windows(source_log, row["message_id"])
+        duplicates = [e for e in events if e.get("message_id") == row["message_id"]
+                      and e.get("event") in ("duplicate_pending", "duplicate")]
+        consumed = 0
+        for attempt in row["attempts"]:
+            start = starts.get(attempt["number"])
+            end = start + int(attempt["duration_ms"] * 1e6) + 5_000_000 if start is not None else None
+            hits = [e for e in duplicates if start is not None and start <= e["benchmark_perf_ns"] <= end]
+            attempt["joined_pending_at"] = sorted({e["node"] for e in hits if e["event"] == "duplicate_pending"})
+            attempt["served_from_cache_at"] = sorted({e["node"] for e in hits if e["event"] == "duplicate"})
+            if attempt["number"] > 1 and attempt["joined_pending_at"] and attempt["outcome"] != "ack":
+                consumed += 1
+        row["retries_consumed_by_pending_duplicate"] = consumed
         if row["destination_received_count"] > 1:
             record.update(comparable=False, error=dict(type="duplicate_delivery"))
     record["outcome_counts"] = dict(Counter(m["outcome"] for m in record["messages"]))
@@ -445,6 +551,17 @@ def observe(record, cluster, faulted):
                                          and e.get("neighbor") not in faulted and e.get("node") not in faulted),
         probe_attempts=sum(1 for e in window if e.get("event") == "benchmark_probe_attempt"),
         connections_opened=sum(1 for e in window if e.get("event") == "heartbeat_connection_opened"))
+    ports = {n.port: n.id for n in cluster.topology.nodes}
+    connects = [dict(e, target=ports.get(e.get("port"))) for e in window if e.get("event") == "benchmark_connect"]
+    ok = [e["connect_ms"] for e in connects if e["ok"]]
+    to_alive_failed = [e for e in connects if not e["ok"] and e["target"] not in faulted]
+    record["connects"] = dict(
+        total=len(connects), ok=len(ok), ok_ms_p50=percentile(ok, .5), ok_ms_p99=percentile(ok, .99),
+        ok_ms_max=max(ok) if ok else None,
+        failed_to_faulted=[dict(target=e["target"], error=e["error"], ms=e["connect_ms"]) for e in connects
+                           if not e["ok"] and e["target"] in faulted][:50],
+        failed_to_live_nodes=[dict(node=e["node"], target=e["target"], error=e["error"], ms=e["connect_ms"])
+                              for e in to_alive_failed])
     for entry in record["faults"]:
         acked = [m for m in record["messages"] if m["ack_received"] and m["completed_perf_ns"] >= entry["confirmed_perf_ns"]]
         entry["first_ack_after_fault_ms"] = min((m["completed_perf_ns"] - entry["confirmed_perf_ns"]) / 1e6 for m in acked) if acked else None
@@ -518,3 +635,147 @@ def summarize(directory):
                          false_down=len((cell.get("heartbeat") or {}).get("false_down", [])),
                          cleanup_ok=cell["cleanup"].get("all_owned_processes_exited")))
     return rows
+
+
+# ---------------------------------------------------------------- record audit (raw logs vs trial.json)
+def audit_cell(cell_directory):
+    """Re-derive every recorded fact of one cell from the raw node logs and compare.
+    Returns {"checks": n, "mismatches": [...], "failure_points": {...}}; never writes."""
+    cell_directory = Path(cell_directory)
+    record = json.loads((cell_directory / "trial.json").read_text(encoding="utf-8"))
+    events = []
+    for log in sorted((cell_directory / "p").glob("*.jsonl")):
+        events.extend(read_events(log))
+    cutoff = record.get("scheduled_observation_end_perf_ns")
+    deadline_ms = record["settings_used"]["policy"]["deadline_s"] * 1000
+    faulted = set(record.get("settings_used", {}).get("faulted", [])) or {f["node"] for f in record["faults"]}
+    mismatches, checks, failure_points = [], 0, {}
+
+    def check(name, message_id, recorded, derived):
+        nonlocal checks
+        checks += 1
+        if recorded != derived:
+            mismatches.append(dict(check=name, message_id=message_id, recorded=recorded, derived=derived))
+
+    for m in record["messages"]:
+        mid = m["message_id"]
+        mine = [e for e in events if e.get("message_id") == mid]
+        arrivals = sorted((e for e in mine if e.get("node") == DESTINATION and e.get("event") == "received"),
+                          key=lambda e: e["benchmark_perf_ns"])
+        on_time = [e for e in arrivals if cutoff is None or e["benchmark_perf_ns"] <= cutoff]
+        check("destination_received_count", mid, m["destination_received_count"], len(arrivals))
+        check("delivered_observed", mid, m["delivered_observed"], bool(on_time))
+        check("arrived_routes", mid, m["arrived_routes"], [e.get("route") for e in on_time])
+        result = next((e for e in mine if e.get("node") == SOURCE and e.get("event") == "delivery_result"), None)
+        raw = m.get("raw_response")
+        check("source_result_logged_iff_client_got_result", mid, raw is not None, result is not None)
+        if result is not None and raw is not None:
+            check("success_matches_source_log", mid, raw["success"], result["success"])
+            check("attempt_routes_match_source_log", mid, [a["route"] for a in m["attempts"]],
+                  [a["route"] for a in result["attempts"]])
+            check("attempt_outcomes_match_source_log", mid, [a["outcome"] for a in m["attempts"]],
+                  [a["outcome"] for a in result["attempts"]])
+            check("ack_duplicate_matches_source_log", mid, bool(m.get("ack_duplicate")),
+                  bool(result.get("ack_duplicate")) and result["success"] and result["elapsed_ms"] <= deadline_ms)
+            check("ack_within_deadline", mid, m["ack_within_deadline"],
+                  bool(result["success"] and result["elapsed_ms"] <= deadline_ms and m["completed_perf_ns"] <= (cutoff or 1 << 62)))
+            routes = [e.get("route") for e in sorted(
+                (e for e in mine if e.get("node") == SOURCE and e.get("event") in ("route_selected", "route_changed", "route_reused")),
+                key=lambda e: e["benchmark_perf_ns"])]
+            check("attempt_routes_match_route_events", mid, [a["route"] for a in m["attempts"]], routes)
+        for failure in m.get("retry_failures") or []:
+            if failure["code"] == "deadline_cut":
+                continue
+            reported = [e for e in mine if e.get("node") == failure["reported_by"] and e.get("event") == "error"
+                        and e.get("code") == failure["code"]]
+            check("reported_failure_exists_in_reporter_log", mid, True, bool(reported))
+            if failure["location"] == "exact_link":
+                check("exact_link_points_at_a_faulted_node", mid, True, failure["link"][1] in faulted)
+        failure_points[mid] = sorted({(e["node"], e.get("code"), e.get("phase")) for e in mine
+                                      if e.get("event") == "error" and e.get("node") != SOURCE}, key=str)
+        if m["outcome"] == "not_delivered":
+            check("not_delivered_only_when_observable", mid, True,
+                  record["destination_observation"]["observable"] and DESTINATION not in faulted)
+        expected = ("success_duplicate_ack" if m.get("ack_duplicate") else "success_fresh_ack") if m["ack_within_deadline"] \
+            else ("delivered_without_sender_ack" if m["delivered_observed"] else
+                  "not_delivered" if m["destination_observation"] == "not_observed" else "delivery_unknown")
+        check("outcome_class_consistent", mid, m["outcome"], expected)
+    return dict(cell=cell_directory.name, checks=checks, mismatches=mismatches,
+                failure_points={k: [list(x) for x in v] for k, v in failure_points.items()})
+
+
+# ---------------------------------------------------------------- pilot report (same denominators for both methods)
+def report(plan_directory):
+    plan_directory = Path(plan_directory)
+    plan = json.loads((plan_directory / "plan.json").read_text(encoding="utf-8"))
+    groups, excluded, order = {}, [], {}
+    for index, spec in enumerate(plan["schedule"]):
+        key = (spec["condition"], spec["fault_timing"], spec["method"])
+        group = groups.setdefault(key, dict(cells_planned=0, cells_run=0, cells_comparable=0, messages=0,
+                                            comparable_messages=0, outcomes=Counter(), comparable_outcomes=Counter(),
+                                            delivered=0, ack_within_deadline=0, latency_success_ms=[],
+                                            first_message_ms=[], attempts=[], retries_consumed_by_pending_duplicate=0,
+                                            false_down=0, unexpected_exits=0, time_wait_before=[], time_wait_after=[],
+                                            false_connect_failures=0, connect_ok_ms_max=[]))
+        group["cells_planned"] += 1
+        path = plan_directory / f"t{index:03}" / "trial.json"
+        if not path.exists():
+            continue
+        cell = json.loads(path.read_text(encoding="utf-8"))
+        group["cells_run"] += 1
+        comparable = bool(cell.get("comparable"))
+        group["cells_comparable"] += comparable
+        if not comparable:
+            excluded.append(dict(cell=f"t{index:03}", **spec, status=cell.get("status"), error=cell.get("error"),
+                                 cleanup_error=cell["cleanup"].get("error"), timing_valid=cell.get("timing_valid"),
+                                 unexpected_exits=cell.get("unexpected_exits")))
+        pair_position = 0 if index % 2 == 0 else 1  # schedule is written in method pairs
+        for m in sorted(cell["messages"], key=lambda m: m["position"]):
+            group["messages"] += 1
+            group["outcomes"][m.get("outcome")] += 1
+            if comparable:
+                group["comparable_messages"] += 1
+                group["comparable_outcomes"][m.get("outcome")] += 1
+            group["delivered"] += bool(m.get("delivered_observed"))
+            group["ack_within_deadline"] += bool(m.get("ack_within_deadline"))
+            group["attempts"].append(m.get("attempt_count", 0))
+            group["retries_consumed_by_pending_duplicate"] += m.get("retries_consumed_by_pending_duplicate", 0)
+            if m.get("ack_within_deadline"):
+                group["latency_success_ms"].append(m["client_elapsed_ms"])
+                if m["position"] == 0:
+                    group["first_message_ms"].append(m["client_elapsed_ms"])
+                order.setdefault((spec["method"], pair_position), []).append(m["client_elapsed_ms"])
+        group["false_down"] += len((cell.get("heartbeat") or {}).get("false_down", []))
+        group["unexpected_exits"] += len(cell.get("unexpected_exits") or {})
+        group["false_connect_failures"] += len((cell.get("connects") or {}).get("failed_to_live_nodes", []))
+        if (cell.get("connects") or {}).get("ok_ms_max") is not None:
+            group["connect_ok_ms_max"].append(cell["connects"]["ok_ms_max"])
+        for side in ("before", "after"):
+            value = (cell.get(f"machine_tcp_{side}") or {}).get("TIME_WAIT")
+            if value is not None:
+                group[f"time_wait_{side}"].append(value)
+
+    def stats(values):
+        return dict(n=len(values), p50=percentile(values, .5), p90=percentile(values, .9),
+                    max=max(values) if values else None)
+    rows = []
+    for (condition, timing, method), g in groups.items():
+        rows.append(dict(condition=condition, fault_timing=timing, method=method,
+                         cells_planned=g["cells_planned"], cells_run=g["cells_run"], cells_comparable=g["cells_comparable"],
+                         messages=g["messages"], ack_within_deadline=g["ack_within_deadline"], delivered=g["delivered"],
+                         outcomes=dict(g["outcomes"]), comparable_messages=g["comparable_messages"],
+                         comparable_outcomes=dict(g["comparable_outcomes"]),
+                         success_latency_ms=stats(g["latency_success_ms"]), first_message_ms=stats(g["first_message_ms"]),
+                         attempts_mean=round(sum(g["attempts"]) / len(g["attempts"]), 2) if g["attempts"] else None,
+                         retries_consumed_by_pending_duplicate=g["retries_consumed_by_pending_duplicate"],
+                         false_down=g["false_down"], unexpected_exits=g["unexpected_exits"],
+                         false_connect_failures=g["false_connect_failures"],
+                         connect_ok_ms_max=max(g["connect_ok_ms_max"]) if g["connect_ok_ms_max"] else None,
+                         time_wait_before=[min(g["time_wait_before"], default=None), max(g["time_wait_before"], default=None)],
+                         time_wait_after=[min(g["time_wait_after"], default=None), max(g["time_wait_after"], default=None)]))
+    return dict(variant=plan.get("variant"), design=plan.get("design"), strata=len(plan.get("strata", [])),
+                repetitions=plan["repetitions"], cells_planned=len(plan["schedule"]),
+                cells_run=sum(r["cells_run"] for r in rows), messages=sum(r["messages"] for r in rows),
+                rows=sorted(rows, key=lambda r: (r["condition"], r["fault_timing"], r["method"])),
+                excluded_cells=excluded,
+                order_effect={f"{m}_{'first' if p == 0 else 'second'}_in_pair": stats(v) for (m, p), v in sorted(order.items())})
