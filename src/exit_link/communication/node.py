@@ -27,12 +27,17 @@ class TCPNode:
     def __init__(self, node_id: str, topology: CommunicationTopology, timeout: float = 5,
                  cache_size: int = 10000, dedup_seconds: float = 300,
                  heartbeat_config: HeartbeatConfig | None = None, relay_delay: float = 0, guidance_state=None,
-                 heartbeat_persistent: bool = False):
+                 heartbeat_persistent: bool = False, connect_timeout: float | None = None):
         self.nodes = {node.id: node for node in topology.nodes}
         self.topology = topology
         if not math.isfinite(relay_delay) or relay_delay < 0:
             raise ValueError("Relay delay must be finite and nonnegative")
         self.relay_delay = relay_delay
+        # Opt-in (10f evaluation): a shorter TCP connect limit for forwarding than the
+        # per-hop I/O timeout. None keeps the verified single-timeout behavior.
+        if connect_timeout is not None and not (math.isfinite(connect_timeout) and 0 < connect_timeout <= timeout):
+            raise ValueError("connect_timeout must be positive and not exceed the hop timeout")
+        self.connect_timeout = connect_timeout
         if node_id not in self.nodes:
             raise ValueError(f"Unknown node: {node_id}")
         if not math.isfinite(timeout) or not math.isfinite(dedup_seconds) or timeout <= 0 or cache_size <= 0 or dedup_seconds <= 0:
@@ -75,7 +80,8 @@ class TCPNode:
                  parent_pid=os.getppid(), python_executable=sys.executable, python_prefix=sys.prefix)
         if self.heartbeat is not None:
             self.log("heartbeat_config", **vars(self.heartbeat.config), relay_delay=self.relay_delay,
-                     **({"heartbeat_persistent": True} if self.heartbeat_persistent else {}))
+                     **({"heartbeat_persistent": True} if self.heartbeat_persistent else {}),
+                     **({"connect_timeout": self.connect_timeout} if self.connect_timeout is not None else {}))
             self.heartbeat.start()
 
     async def close(self):
@@ -248,6 +254,7 @@ class TCPNode:
             response = await exchange(
                 next_node.host, next_node.port, forwarded, self.timeout,
                 on_sent=lambda: self.log("sent" if message.hop_index == 0 else "relayed", message, next_node=next_id),
+                **({"connect_timeout": self.connect_timeout} if self.connect_timeout is not None else {}),
             )
         except ConnectionFailed as exc:
             return self.error(

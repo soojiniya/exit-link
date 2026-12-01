@@ -58,12 +58,16 @@ class ClusterSettings:
     state_ttl: float = 3.0
     # Opt-in persistent Heartbeat streams; False keeps the verified 3f command unchanged.
     heartbeat_persistent: bool = False
+    # Opt-in forwarding connect limit (10f evaluation only); None adds no argument.
+    connect_timeout: float | None = None
 
     def __post_init__(self):
         HeartbeatConfig(self.heartbeat_interval, self.heartbeat_timeout, self.failure_threshold,
                         self.recovery_threshold, self.state_ttl)
         if not self.timeout > 0:
             raise ValueError("Node timeout must be positive")
+        if self.connect_timeout is not None and not 0 < self.connect_timeout <= self.timeout:
+            raise ValueError("connect_timeout must be positive and not exceed the node timeout")
 
     def arguments(self):
         number = lambda value: format(value, "g")
@@ -72,7 +76,8 @@ class ClusterSettings:
                 "--heartbeat-timeout", number(self.heartbeat_timeout),
                 "--failure-threshold", str(self.failure_threshold),
                 "--recovery-threshold", str(self.recovery_threshold), "--state-ttl", number(self.state_ttl),
-                *(["--heartbeat-persistent"] if self.heartbeat_persistent else [])]
+                *(["--heartbeat-persistent"] if self.heartbeat_persistent else []),
+                *(["--connect-timeout", number(self.connect_timeout)] if self.connect_timeout is not None else [])]
 
 
 class LocalCluster:

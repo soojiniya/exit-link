@@ -226,11 +226,13 @@ async def close_writer(writer: asyncio.StreamWriter) -> None:
 
 
 async def exchange(host: str, port: int, request: WireModel, timeout: float = 5,
-                   on_sent: Callable[[], None] | None = None):
+                   on_sent: Callable[[], None] | None = None, connect_timeout: float | None = None):
+    # connect_timeout=None (default) keeps the original single timeout for every phase.
     if host != "127.0.0.1":
         raise ValueError("Only IPv4 loopback is supported")
     try:
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port),
+                                                timeout if connect_timeout is None else connect_timeout)
     except OSError as exc:
         # Includes TimeoutError from wait_for. Only connection establishment is
         # translated; timeouts after this point remain genuine I/O timeouts.
