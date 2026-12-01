@@ -46,7 +46,8 @@ from exit_link.simulation.processes import ClusterSettings, LocalCluster, read_e
 from exit_link.topology.loader import load_building, load_communication
 
 PROTOCOL = "ten_floor_v1"
-PURPOSE = "ten_floor_fair_retry_pilot"
+PURPOSE = "ten_floor_fair_retry_pilot"   # pilot plans (stage "pilot")
+PURPOSES = {"pilot": PURPOSE, "rehearsal": "ten_floor_main_rehearsal", "main": "ten_floor_main_study"}
 PROFILE = "10f"
 SOURCE, DESTINATION = "N1", "N20"
 INITIAL_ROUTE = ["N1", "N2", "N4", "N6", "N8", "N10", "N12", "N14", "N16", "N18", "N20"]  # east riser, 10 hops
@@ -57,7 +58,8 @@ SECOND_FAULT = "N12"             # the node the first EXIT-LINK detour uses (seq
 NO_ROUTE_CUT = ("N9", "N10")     # a 2-node cut set: N1 and N20 end up in different partitions
 INFLIGHT_HOLD_NODE = "N8"        # the hop before N10 on the initial route
 PAYLOAD = "x" * 256
-STAGES = ("pilot",)
+STAGES = ("pilot", "rehearsal", "main")
+MAX_REHEARSAL_BLOCKS = 5
 
 SETTINGS = dict(
     profile=PROFILE, source=SOURCE, destination=DESTINATION, initial_route=INITIAL_ROUTE,
@@ -65,15 +67,17 @@ SETTINGS = dict(
     client_timeout_seconds=7.5, observation_window_seconds=9, secondary_fault_or_restart_seconds=1,
     send_offsets_seconds=[.05, .8, 2.5], inflight_followup_seconds=[.8, 2.5], scheduling_tolerance_ms=100,
     warmup_seconds=.6, relay_delay_seconds=0.0,
-    # Provisional (to be fixed by pilot runs): node-specific hold that lets an in-flight
-    # fault land while message 1 waits at N8. Applied only in inflight cells, identically to
-    # both methods. mode "persistent": every relay through N8 waits (all messages, all
-    # attempts); "first_transmission": only the first relay through N8 (message 1, attempt 1).
+    # Node-specific hold that lets an in-flight fault land while message 1 waits at N8.
+    # Applied only in inflight cells, identically to both methods. mode "persistent": every
+    # relay through N8 waits (all messages, all attempts); "first_transmission": only the
+    # first relay through N8 (message 1, attempt 1). Fixed after the stage-5 pilot.
     inflight_hold=dict(node=INFLIGHT_HOLD_NODE, seconds=0.3, mode="first_transmission",
                        applies_to="inflight cells only, both methods",
                        trigger="N8 relay_wait of message 1 attempt 1 -> kill N10",
-                       status="provisional_pilot_value"),
-    node_hop_timeout_seconds=1.5, connect_timeout_seconds=None,
+                       status="fixed_after_stage5_pilot"),
+    # Forwarding TCP connect limit, identical for both methods (stage-5 pilot: normal loopback
+    # connects <= 3.9 ms, 0 false failures; dead-node connects hang until this limit on Windows).
+    node_hop_timeout_seconds=1.5, connect_timeout_seconds=0.3,
     heartbeat=dict(fixed_retry="disabled", exit_link="enabled_persistent_streams",
                    interval_seconds=.1, timeout_seconds=.15, failure_threshold=2, recovery_threshold=2,
                    state_ttl_seconds=6),
@@ -94,9 +98,43 @@ SETTINGS = dict(
     faults=dict(single_failure=[PRIMARY_FAULT], sequential_failures=[PRIMARY_FAULT, SECOND_FAULT],
                 restart=[PRIMARY_FAULT], no_route=list(NO_ROUTE_CUT)),
 )
-OUTCOMES = ("success_fresh_ack", "success_duplicate_ack", "delivered_without_sender_ack", "not_delivered",
-            "delivery_unknown")
+OUTCOMES = ("success_fresh_ack", "success_duplicate_ack", "delivered_without_sender_ack", "arrived_late",
+            "not_delivered", "delivery_unknown")
 FOREIGN_PROTOCOLS = ("fair_retry_v1", "aligned_v3", "study_v3", "main_study")
+
+# Pre-registered main-study designs (stage-6 decision, 2026-12-01). A main or rehearsal plan
+# can only be prepared from one of these; nothing in them can be overridden at prepare time.
+ENDPOINTS = dict(
+    primary="destination arrival (N20 'received') within 6 s of the client starting the send",
+    secondary="sender ACK received by the client within 6 s of starting the send (source success)",
+    recorded_separately=["duplicate ACK", "per-attempt routes", "retry count", "arrival after 6 s (late)",
+                         "arrival after the 9 s window", "deadline cut-offs", "retries joining a pending duplicate"],
+    late_arrival="arrival after 6 s is never a success; the 9 s window only detects late arrivals",
+    unobservable="a message whose destination log is not observable is 'unknown', never 'not delivered'")
+DESIGNS = dict(
+    basic=dict(description="Basic comparison: 8 strata, Fixed+Retry vs EXIT-LINK, baseline retry waiting",
+               strata=None, repetitions=20, seed=20261202, wait_mode="baseline"),
+    supplementary_equal_pause=dict(description="Official supplementary comparison: restart before/inflight, "
+                                               "both methods pause exactly 0.5 s before every retry",
+                                   strata=[["restart", "before_send"], ["restart", "inflight"]],
+                                   repetitions=20, seed=20261203, wait_mode="equal_pause"),
+)
+
+
+PREREGISTRATION = Path(__file__).resolve().parents[3] / "docs" / "ten-floor-main-study-design.md"
+
+
+def preregistration_sha256():
+    """SHA-256 of the pre-registration document (LF-normalised so a CRLF checkout hashes the same)."""
+    if not PREREGISTRATION.is_file():
+        return None
+    return hashlib.sha256(PREREGISTRATION.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def design_settings(design):
+    settings = json.loads(json.dumps(SETTINGS))
+    settings["retry_policy"]["shared"]["wait_mode"] = DESIGNS[design]["wait_mode"]
+    return settings
 
 
 def validate_settings(settings):
@@ -188,24 +226,15 @@ def source_hashes():
             for p in sorted(root.rglob("*")) if p.is_file() and p.suffix in (".py", ".json")}
 
 
-def prepare(directory, repetitions=2, seed=20261201, stage="pilot", only=None, settings=SETTINGS, variant="baseline",
-            design=None):
-    """Paired, counterbalanced schedule (same rule as the 3f study), pilot only. The variant
-    label and design note are recorded before any cell runs."""
-    validate_settings(settings)
-    if stage not in STAGES:
-        raise ValueError("Only pilot plans are allowed; the 10f main study is not pre-registered")
-    if repetitions < 1 or repetitions > 20:
-        raise ValueError("Pilot repetitions must be 1..20")
-    directory = check_output(directory)
-    selected = [s for s in strata() if only is None or s in only or s[0] in only]
-    if not selected:
-        raise ValueError("No strata selected")
+def build_schedule(selected, repetitions, seed):
+    """Paired blocks: block r holds one Fixed+Retry and one EXIT-LINK cell for every stratum.
+    Strata order is shuffled per block; which method runs first in a stratum alternates
+    across blocks from a seeded start, so each method runs first in half of the blocks."""
     rng = random.Random(seed)
-    first = {s: rng.randrange(2) for s in selected}
+    first = {tuple(s): rng.randrange(2) for s in selected}
     schedule = []
     for repetition in range(repetitions):
-        order = selected.copy()
+        order = [tuple(s) for s in selected]
         rng.shuffle(order)
         for condition, timing in order:
             methods = list(METHODS)
@@ -213,53 +242,139 @@ def prepare(directory, repetitions=2, seed=20261201, stage="pilot", only=None, s
                 methods.reverse()
             for method in methods:
                 schedule.append(dict(condition=condition, fault_timing=timing, method=method, repetition=repetition))
+    return schedule
+
+
+def schedule_sha256(schedule):
+    return hashlib.sha256(json.dumps(schedule, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def _write_plan(directory, stage, schedule, selected, settings, repetitions, seed, **extra):
     building, topology = load_building(profile=PROFILE), load_communication(profile=PROFILE)
     directory.mkdir(parents=True)
-    plan = dict(schema_version="1.0", protocol_version=PROTOCOL, purpose=PURPOSE, stage=stage, run_id=str(uuid4()),
-                prepared_at=now(), status="prepared_not_executed", seed=seed, repetitions=repetitions,
-                building_id=building.building_id, topology_id=topology.topology_id, profile=PROFILE,
-                variant=variant, design=design, strata=[list(x) for x in selected],
-                cells_planned=len(schedule), messages_per_cell=3,
-                methods=list(METHODS), schedule=schedule, settings=json.loads(json.dumps(settings)),
-                source_sha256=source_hashes(), completed={})
+    plan = dict(schema_version="1.1", protocol_version=PROTOCOL, purpose=PURPOSES[stage], stage=stage,
+                run_id=str(uuid4()), prepared_at=now(), status="prepared_not_executed", seed=seed,
+                repetitions=repetitions, building_id=building.building_id, topology_id=topology.topology_id,
+                profile=PROFILE, strata=[list(x) for x in selected], cells_planned=len(schedule), messages_per_cell=3,
+                methods=list(METHODS), schedule=schedule, schedule_sha256=schedule_sha256(schedule),
+                settings=json.loads(json.dumps(settings)), settings_sha256=hashlib.sha256(
+                    json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+                source_sha256=source_hashes(), completed={}, aborted=[], resumes=[], **extra)
     atomic_json(directory / "plan.json", plan)
     return plan
+
+
+def prepare(directory, repetitions=2, seed=20261201, stage="pilot", only=None, settings=SETTINGS, variant="baseline",
+            design=None):
+    """Pilot plans only (free variants). Main and rehearsal plans: prepare_registered()."""
+    validate_settings(settings)
+    if stage != "pilot":
+        raise ValueError("Main and rehearsal plans come only from prepare_registered() and a pre-registered design")
+    if repetitions < 1 or repetitions > 20:
+        raise ValueError("Pilot repetitions must be 1..20")
+    directory = check_output(directory)
+    selected = [s for s in strata() if only is None or s in only or s[0] in only]
+    if not selected:
+        raise ValueError("No strata selected")
+    return _write_plan(directory, "pilot", build_schedule(selected, repetitions, seed), selected, settings,
+                       repetitions, seed, variant=variant, design=design)
+
+
+def registered_schedule(design):
+    spec = DESIGNS[design]
+    selected = [tuple(x) for x in spec["strata"]] if spec["strata"] else strata()
+    return selected, build_schedule(selected, spec["repetitions"], spec["seed"])
+
+
+def prepare_registered(directory, design, stage, blocks=None):
+    """Main study (all pre-registered blocks) or rehearsal (the first <= 5 blocks of the same
+    schedule). Nothing can be overridden: settings, strata, seed and order come from DESIGNS."""
+    if design not in DESIGNS:
+        raise ValueError(f"Unknown pre-registered design: {design}")
+    if stage not in ("main", "rehearsal"):
+        raise ValueError("stage must be main or rehearsal")
+    spec = DESIGNS[design]
+    selected, full = registered_schedule(design)
+    if stage == "main":
+        if blocks not in (None, spec["repetitions"]):
+            raise ValueError("A main plan always contains every pre-registered block")
+        schedule, repetitions = full, spec["repetitions"]
+    else:
+        if blocks is None or not 1 <= blocks <= MAX_REHEARSAL_BLOCKS:
+            raise ValueError(f"A rehearsal uses 1..{MAX_REHEARSAL_BLOCKS} blocks")
+        schedule, repetitions = [c for c in full if c["repetition"] < blocks], blocks
+    settings = design_settings(design)
+    validate_settings(settings)
+    document = preregistration_sha256()
+    if stage == "main" and document is None:
+        raise ValueError(f"The pre-registration document {PREREGISTRATION.name} is required for a main plan")
+    directory = check_output(directory)
+    return _write_plan(directory, stage, schedule, selected, settings, repetitions, spec["seed"],
+                       variant=design, design=spec["description"], registered_design=design,
+                       registered_schedule_sha256=schedule_sha256(full), endpoints=ENDPOINTS,
+                       preregistration=PREREGISTRATION.name, preregistration_sha256=document)
 
 
 # ---------------------------------------------------------------- classification
 def classify_message(row, destination_events, cutoff, destination_observable, deadline_ms=6000.0):
     """Independent arrival and ACK facts, then one outcome class (see module docstring).
-    Success needs the sender's ACK within the delivery deadline; a later ACK is recorded
-    (``ack_after_deadline``) but never counted as success."""
-    arrivals = [e for e in destination_events if e.get("event") == "received" and e.get("message_id") == row["message_id"]]
+
+    Both endpoints are measured from the client's send start (``started_perf_ns``), the same
+    clock for both methods:
+    * primary  ``arrived_within_deadline``: first N20 arrival <= 6 s after the send start;
+    * secondary ``ack_within_deadline``: the source reported success AND the client had the
+      ACK <= 6 s after the send start. A later ACK is recorded, never counted as success.
+    Arrivals after 6 s but inside the 9 s window are ``arrived_late``; a message whose
+    destination log cannot be observed is ``unknown`` for the primary endpoint.
+    """
+    arrivals = sorted((e for e in destination_events if e.get("event") == "received"
+                       and e.get("message_id") == row["message_id"]), key=lambda e: e["benchmark_perf_ns"])
     on_time = [e for e in arrivals if cutoff is None or e["benchmark_perf_ns"] <= cutoff]
-    attempts = (row.get("raw_response") or {}).get("attempts") or []
     raw = row.get("raw_response") or {}
+    attempts = raw.get("attempts") or []
     node_elapsed = raw.get("elapsed_ms")
-    within = bool(row.get("ack_received") and node_elapsed is not None and node_elapsed <= deadline_ms)
+    start = row.get("started_perf_ns")
+    deadline_ns = start + int(deadline_ms * 1e6) if start is not None else None
+    first_arrival_ms = (arrivals[0]["benchmark_perf_ns"] - start) / 1e6 if arrivals and start is not None else None
+    arrived_6s = bool(arrivals and deadline_ns is not None and arrivals[0]["benchmark_perf_ns"] <= deadline_ns)
+    client_ms = row.get("client_elapsed_ms")
+    within = bool(row.get("ack_received") and raw.get("success") and node_elapsed is not None
+                  and node_elapsed <= deadline_ms and client_ms is not None and client_ms <= deadline_ms)
     ack = raw.get("ack") if within else None
     delivered = bool(on_time)
-    if delivered:
+    if arrived_6s:
         observation = "observed"
+    elif on_time:
+        observation = "observed_late"
     elif arrivals:
         observation = "observed_after_window"
     elif destination_observable:
         observation = "not_observed"
     else:
         observation = "unobservable"
+    if arrived_6s:
+        primary = "success"
+    elif observation == "unobservable":
+        primary = "unknown"
+    else:
+        primary = "failure"
     arrived_routes = [e.get("route") for e in on_time]
-    arrived_attempt = next((a["number"] for a in attempts for r in arrived_routes if a.get("route") == r), None)
+    arrived_attempt = next((a["number"] for a in attempts for r in arrived_routes[:1] if a.get("route") == r), None)
     duplicate = bool(ack and ack.get("duplicate"))
     ack_attempt = attempts[-1]["number"] if ack and attempts else None
     if within:
         outcome = "success_duplicate_ack" if duplicate else "success_fresh_ack"
-    elif delivered:
+    elif arrived_6s:
         outcome = "delivered_without_sender_ack"
+    elif observation in ("observed_late", "observed_after_window"):
+        outcome = "arrived_late"
     elif observation == "not_observed":
         outcome = "not_delivered"
     else:
         outcome = "delivery_unknown"
     return dict(
+        primary_endpoint=primary, arrived_within_deadline=arrived_6s, first_arrival_ms=first_arrival_ms,
+        arrived_late=observation in ("observed_late", "observed_after_window"),
         ack_within_deadline=within, ack_after_deadline=bool(row.get("ack_received") and not within),
         source_elapsed_ms=node_elapsed, deadline_ms=deadline_ms,
         delivered_observed=delivered, destination_observation=observation, destination_received_count=len(arrivals),
@@ -573,40 +688,174 @@ def observe(record, cluster, faulted, settings=SETTINGS):
 
 
 # ---------------------------------------------------------------- execution
-def validate(directory):
+MAX_REPLACEMENTS = 2          # per schedule position, only for cells interrupted before their checkpoint
+MIN_FREE_BYTES = 5 * 2**30    # pause at a cell boundary below 5 GiB free
+
+
+def cell_folders(directory, index):
+    """Every folder ever created for one schedule position: tNNN, tNNN-a1, tNNN-a2, ..."""
+    directory = Path(directory)
+    return sorted(p for p in directory.glob(f"t{index:03}*") if p.is_dir()
+                  and (p.name == f"t{index:03}" or p.name.startswith(f"t{index:03}-a")))
+
+
+def next_folder(directory, index):
+    existing = cell_folders(directory, index)
+    return Path(directory) / (f"t{index:03}" if not existing else f"t{index:03}-a{len(existing)}")
+
+
+def file_sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def validate(directory, resume=False):
+    """Check a plan before (re)starting. Completed cells must be byte-identical to their
+    checkpoints. A folder with no checkpoint means a cell was interrupted: without
+    ``resume`` this refuses; with ``resume`` the caller records it as aborted."""
     directory = Path(directory)
     plan = json.loads((directory / "plan.json").read_text(encoding="utf-8"))
-    if plan.get("protocol_version") != PROTOCOL or plan.get("purpose") != PURPOSE:
+    stage = plan.get("stage")
+    if plan.get("protocol_version") != PROTOCOL or stage not in STAGES or plan.get("purpose") != PURPOSES[stage]:
         raise ValueError("Not a ten_floor_v1 plan")
-    if plan.get("stage") not in STAGES:
-        raise ValueError("Only pilot plans can run")
     if plan["source_sha256"] != source_hashes():
-        raise ValueError("Source changed since prepare; prepare a new plan")
+        raise ValueError("Source changed since prepare; the plan cannot run on different code")
+    if plan.get("schedule_sha256") and plan["schedule_sha256"] != schedule_sha256(plan["schedule"]):
+        raise ValueError("Schedule modified after prepare")
+    if stage in ("main", "rehearsal"):
+        _, full = registered_schedule(plan["registered_design"])
+        if schedule_sha256(full) != plan["registered_schedule_sha256"]:
+            raise ValueError("Pre-registered schedule changed")
+        if plan.get("preregistration_sha256") is not None and plan["preregistration_sha256"] != preregistration_sha256():
+            raise ValueError("Pre-registration document changed since prepare")
+    aborted = {a["folder"] for a in plan.get("aborted", [])}
+    interrupted = []
     for index in range(len(plan["schedule"])):
-        folder = directory / f"t{index:03}"
         checkpoint = plan["completed"].get(str(index))
+        folders = cell_folders(directory, index)
         if checkpoint:
-            if hashlib.sha256((folder / "trial.json").read_bytes()).hexdigest() != checkpoint["sha256"]:
-                raise RuntimeError(f"Completed cell t{index:03} modified")
-        elif folder.exists():
-            raise RuntimeError(f"Uncheckpointed cell t{index:03} exists; it is preserved and never replayed")
-    return plan
+            folder = directory / checkpoint.get("folder", f"t{index:03}")
+            if file_sha256(folder / "trial.json") != checkpoint["sha256"]:
+                raise RuntimeError(f"Completed cell {folder.name} modified")
+            if checkpoint.get("log_manifest_sha256") and \
+                    file_sha256(folder / "p" / "log_manifest.json") != checkpoint["log_manifest_sha256"]:
+                raise RuntimeError(f"Completed cell {folder.name} logs modified")
+            extra = [f.name for f in folders if f != folder and f.name not in aborted]
+        else:
+            extra = [f.name for f in folders if f.name not in aborted]
+        if extra:
+            interrupted.extend((index, name) for name in extra)
+    if interrupted and not resume:
+        raise RuntimeError(f"Interrupted cell folder(s) {[n for _, n in interrupted]} have no checkpoint; they are "
+                           "never replayed in place. Restart with resume to record them as aborted and continue.")
+    return plan, interrupted
 
 
-async def execute(directory, max_cells):
-    if not 1 <= max_cells <= 200:
-        raise ValueError("max_cells must be 1..200")
+def owned_orphans(folder):
+    """PIDs of node processes started for this cell folder (their command line holds the
+    cell's topology path). Only those are ever terminated; nothing else is touched."""
+    import os
+    import subprocess
+    marker = str(Path(folder).resolve() / "p")
+    pids = []
+    if os.name == "nt":
+        script = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
+                  "ForEach-Object { \"$($_.ProcessId)`t$($_.CommandLine)\" }")
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, timeout=60)
+        lines = out.stdout.decode("utf-8", "replace").splitlines()
+    else:
+        lines = []
+        for entry in Path("/proc").iterdir():
+            if entry.name.isdigit():
+                try:
+                    command = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace")
+                except OSError:
+                    continue
+                lines.append(f"{entry.name}\t{command}")
+    for line in lines:
+        pid, _, command = line.partition("\t")
+        if marker in command and "exit_link" in command and pid.strip().isdigit():
+            pids.append(int(pid))
+    return pids
+
+
+def terminate(pids):
+    import os
+    import signal
+    result = {}
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)  # TerminateProcess on Windows
+            result[pid] = "terminated"
+        except OSError as exc:
+            result[pid] = f"{type(exc).__name__}: {exc}"
+    return result
+
+
+def compress_logs(cell_folder):
+    """Losslessly gzip every node log of a finished cell and record the original hashes;
+    the plain file is removed only after the compressed copy decompresses to the same bytes."""
+    import gzip
+    folder = Path(cell_folder) / "p"
+    manifest = []
+    for log in sorted(folder.glob("*.jsonl")):
+        raw = log.read_bytes()
+        target = log.with_name(log.name + ".gz")
+        with gzip.open(target, "wb", compresslevel=6) as handle:
+            handle.write(raw)
+        if gzip.decompress(target.read_bytes()) != raw:
+            raise RuntimeError(f"Compression check failed for {log}")
+        manifest.append(dict(log=log.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest(),
+                             gz=target.name, gz_bytes=target.stat().st_size, gz_sha256=file_sha256(target)))
+        log.unlink()
+    atomic_json(folder / "log_manifest.json", dict(compression="gzip-6, verified lossless", logs=manifest))
+    return manifest
+
+
+async def execute(directory, max_cells, resume=False, min_free_bytes=MIN_FREE_BYTES):
+    """Run pending cells in schedule order, one checkpoint per cell. Never re-runs a completed
+    cell. With ``resume``: an interrupted cell's folder is kept, its owned orphan processes are
+    stopped, it is recorded as aborted, and that schedule position runs again in a new folder."""
+    import shutil
+    if not 1 <= max_cells <= 400:
+        raise ValueError("max_cells must be 1..400")
     directory = Path(directory).resolve()
-    plan = validate(directory)
+    plan, interrupted = validate(directory, resume)
+    if resume:
+        plan.setdefault("resumes", []).append(dict(at=now(), interrupted=[n for _, n in interrupted]))
+        for index, name in interrupted:
+            folder = directory / name
+            trial = folder / "trial.json"
+            status = None
+            if trial.exists():
+                try:
+                    status = json.loads(trial.read_text(encoding="utf-8")).get("status")
+                except ValueError:
+                    status = "unreadable"
+            orphans = owned_orphans(folder)
+            plan.setdefault("aborted", []).append(dict(
+                index=index, folder=name, reason="interrupted_before_checkpoint", trial_status=status,
+                detected_at=now(), orphan_processes=terminate(orphans)))
+        atomic_json(directory / "plan.json", plan)
     executed = 0
     for index, spec in enumerate(plan["schedule"]):
         if str(index) in plan["completed"]:
             continue
-        cell = await run_cell(directory / f"t{index:03}", spec, plan["settings"])
-        file = directory / f"t{index:03}" / "trial.json"
-        plan["completed"][str(index)] = dict(experiment_id=cell["experiment_id"], status=cell["status"],
-                                             comparable=cell["comparable"],
-                                             sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+        if sum(a["index"] == index for a in plan.get("aborted", [])) > MAX_REPLACEMENTS:
+            plan["status"] = "stopped_replacement_limit"
+            atomic_json(directory / "plan.json", plan)
+            raise RuntimeError(f"Schedule position {index} was interrupted more than {MAX_REPLACEMENTS} times")
+        if shutil.disk_usage(directory).free < min_free_bytes:
+            plan["status"] = "paused_low_disk"
+            atomic_json(directory / "plan.json", plan)
+            break
+        folder = next_folder(directory, index)
+        cell = await run_cell(folder, spec, plan["settings"])
+        manifest = compress_logs(folder)
+        plan["completed"][str(index)] = dict(
+            folder=folder.name, experiment_id=cell["experiment_id"], status=cell["status"], comparable=cell["comparable"],
+            sha256=file_sha256(folder / "trial.json"), log_manifest_sha256=file_sha256(folder / "p" / "log_manifest.json"),
+            raw_log_bytes=sum(m["bytes"] for m in manifest), gz_log_bytes=sum(m["gz_bytes"] for m in manifest),
+            checkpointed_at=now())
         plan["status"] = "paused_at_cell_boundary"
         atomic_json(directory / "plan.json", plan)
         executed += 1
@@ -618,17 +867,33 @@ async def execute(directory, max_cells):
     return plan
 
 
-def summarize(directory):
-    """Small per-cell table for pilot review (not an analysis of the study)."""
+def completed_cells(directory):
+    """Exactly one record per schedule position: the checkpointed folder. Aborted folders are
+    listed separately and never counted; hashes and experiment IDs are verified."""
     directory = Path(directory)
     plan = json.loads((directory / "plan.json").read_text(encoding="utf-8"))
+    cells, seen = {}, set()
+    for key, checkpoint in plan["completed"].items():
+        folder = directory / checkpoint.get("folder", f"t{int(key):03}")
+        if file_sha256(folder / "trial.json") != checkpoint["sha256"]:
+            raise RuntimeError(f"{folder.name} differs from its checkpoint")
+        cell = json.loads((folder / "trial.json").read_text(encoding="utf-8"))
+        if cell["experiment_id"] in seen or cell["experiment_id"] != checkpoint["experiment_id"]:
+            raise RuntimeError(f"Duplicate or mismatched experiment id in {folder.name}")
+        seen.add(cell["experiment_id"])
+        cells[int(key)] = (folder, cell)
+    return plan, cells
+
+
+def summarize(directory):
+    """Small per-cell table for pilot review (not an analysis of the study)."""
+    plan, cells = completed_cells(directory)
     rows = []
     for index, spec in enumerate(plan["schedule"]):
-        path = directory / f"t{index:03}" / "trial.json"
-        if not path.exists():
+        if index not in cells:
             continue
-        cell = json.loads(path.read_text(encoding="utf-8"))
-        rows.append(dict(cell=f"t{index:03}", **spec, status=cell["status"], comparable=cell["comparable"],
+        folder, cell = cells[index]
+        rows.append(dict(cell=folder.name, **spec, status=cell["status"], comparable=cell["comparable"],
                          error=cell.get("error"), outcomes=[m.get("outcome") for m in sorted(cell["messages"], key=lambda m: m["position"])],
                          attempts=[m.get("attempt_count") for m in sorted(cell["messages"], key=lambda m: m["position"])],
                          latency_ms=[round(m["client_elapsed_ms"], 1) for m in sorted(cell["messages"], key=lambda m: m["position"])],
@@ -638,14 +903,31 @@ def summarize(directory):
 
 
 # ---------------------------------------------------------------- record audit (raw logs vs trial.json)
+def cell_events(cell_directory):
+    """Every node log of a cell, plain (*.jsonl) or losslessly compressed (*.jsonl.gz)."""
+    import gzip
+    events = []
+    folder = Path(cell_directory) / "p"
+    for log in sorted(folder.glob("*.jsonl")):
+        events.extend(read_events(log))
+    for log in sorted(folder.glob("*.jsonl.gz")):
+        with gzip.open(log, "rt", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line:
+                    try:
+                        events.append(json.loads(line))
+                    except ValueError:
+                        continue
+    return events
+
+
 def audit_cell(cell_directory):
     """Re-derive every recorded fact of one cell from the raw node logs and compare.
     Returns {"checks": n, "mismatches": [...], "failure_points": {...}}; never writes."""
     cell_directory = Path(cell_directory)
     record = json.loads((cell_directory / "trial.json").read_text(encoding="utf-8"))
-    events = []
-    for log in sorted((cell_directory / "p").glob("*.jsonl")):
-        events.extend(read_events(log))
+    events = cell_events(cell_directory)
     cutoff = record.get("scheduled_observation_end_perf_ns")
     deadline_ms = record["settings_used"]["policy"]["deadline_s"] * 1000
     faulted = set(record.get("settings_used", {}).get("faulted", [])) or {f["node"] for f in record["faults"]}
@@ -665,6 +947,8 @@ def audit_cell(cell_directory):
         on_time = [e for e in arrivals if cutoff is None or e["benchmark_perf_ns"] <= cutoff]
         check("destination_received_count", mid, m["destination_received_count"], len(arrivals))
         check("delivered_observed", mid, m["delivered_observed"], bool(on_time))
+        arrived_6s = bool(arrivals and arrivals[0]["benchmark_perf_ns"] <= m["started_perf_ns"] + int(deadline_ms * 1e6))
+        check("primary_arrival_within_6s_of_send_start", mid, m["arrived_within_deadline"], arrived_6s)
         check("arrived_routes", mid, m["arrived_routes"], [e.get("route") for e in on_time])
         result = next((e for e in mine if e.get("node") == SOURCE and e.get("event") == "delivery_result"), None)
         raw = m.get("raw_response")
@@ -677,8 +961,10 @@ def audit_cell(cell_directory):
                   [a["outcome"] for a in result["attempts"]])
             check("ack_duplicate_matches_source_log", mid, bool(m.get("ack_duplicate")),
                   bool(result.get("ack_duplicate")) and result["success"] and result["elapsed_ms"] <= deadline_ms)
-            check("ack_within_deadline", mid, m["ack_within_deadline"],
-                  bool(result["success"] and result["elapsed_ms"] <= deadline_ms and m["completed_perf_ns"] <= (cutoff or 1 << 62)))
+            check("secondary_ack_within_6s_of_send_start", mid, m["ack_within_deadline"],
+                  bool(result["success"] and result["elapsed_ms"] <= deadline_ms
+                       and (m["completed_perf_ns"] - m["started_perf_ns"]) / 1e6 <= deadline_ms
+                       and m["completed_perf_ns"] <= (cutoff or 1 << 62)))
             routes = [e.get("route") for e in sorted(
                 (e for e in mine if e.get("node") == SOURCE and e.get("event") in ("route_selected", "route_changed", "route_reused")),
                 key=lambda e: e["benchmark_perf_ns"])]
@@ -693,11 +979,12 @@ def audit_cell(cell_directory):
                 check("exact_link_points_at_a_faulted_node", mid, True, failure["link"][1] in faulted)
         failure_points[mid] = sorted({(e["node"], e.get("code"), e.get("phase")) for e in mine
                                       if e.get("event") == "error" and e.get("node") != SOURCE}, key=str)
-        if m["outcome"] == "not_delivered":
-            check("not_delivered_only_when_observable", mid, True,
+        if m["outcome"] == "not_delivered" or m["primary_endpoint"] == "failure":
+            check("failure_only_when_destination_observable", mid, True,
                   record["destination_observation"]["observable"] and DESTINATION not in faulted)
         expected = ("success_duplicate_ack" if m.get("ack_duplicate") else "success_fresh_ack") if m["ack_within_deadline"] \
-            else ("delivered_without_sender_ack" if m["delivered_observed"] else
+            else ("delivered_without_sender_ack" if m["arrived_within_deadline"] else
+                  "arrived_late" if m["arrived_late"] else
                   "not_delivered" if m["destination_observation"] == "not_observed" else "delivery_unknown")
         check("outcome_class_consistent", mid, m["outcome"], expected)
     return dict(cell=cell_directory.name, checks=checks, mismatches=mismatches,
@@ -706,8 +993,7 @@ def audit_cell(cell_directory):
 
 # ---------------------------------------------------------------- pilot report (same denominators for both methods)
 def report(plan_directory):
-    plan_directory = Path(plan_directory)
-    plan = json.loads((plan_directory / "plan.json").read_text(encoding="utf-8"))
+    plan, cells = completed_cells(plan_directory)
     groups, excluded, order = {}, [], {}
     for index, spec in enumerate(plan["schedule"]):
         key = (spec["condition"], spec["fault_timing"], spec["method"])
@@ -718,15 +1004,14 @@ def report(plan_directory):
                                             false_down=0, unexpected_exits=0, time_wait_before=[], time_wait_after=[],
                                             false_connect_failures=0, connect_ok_ms_max=[]))
         group["cells_planned"] += 1
-        path = plan_directory / f"t{index:03}" / "trial.json"
-        if not path.exists():
+        if index not in cells:
             continue
-        cell = json.loads(path.read_text(encoding="utf-8"))
+        folder, cell = cells[index]
         group["cells_run"] += 1
         comparable = bool(cell.get("comparable"))
         group["cells_comparable"] += comparable
         if not comparable:
-            excluded.append(dict(cell=f"t{index:03}", **spec, status=cell.get("status"), error=cell.get("error"),
+            excluded.append(dict(cell=folder.name, **spec, status=cell.get("status"), error=cell.get("error"),
                                  cleanup_error=cell["cleanup"].get("error"), timing_valid=cell.get("timing_valid"),
                                  unexpected_exits=cell.get("unexpected_exits")))
         pair_position = 0 if index % 2 == 0 else 1  # schedule is written in method pairs
@@ -773,7 +1058,8 @@ def report(plan_directory):
                          connect_ok_ms_max=max(g["connect_ok_ms_max"]) if g["connect_ok_ms_max"] else None,
                          time_wait_before=[min(g["time_wait_before"], default=None), max(g["time_wait_before"], default=None)],
                          time_wait_after=[min(g["time_wait_after"], default=None), max(g["time_wait_after"], default=None)]))
-    return dict(variant=plan.get("variant"), design=plan.get("design"), strata=len(plan.get("strata", [])),
+    return dict(stage=plan.get("stage"), run_id=plan.get("run_id"), aborted=plan.get("aborted", []),
+                variant=plan.get("variant"), design=plan.get("design"), strata=len(plan.get("strata", [])),
                 repetitions=plan["repetitions"], cells_planned=len(plan["schedule"]),
                 cells_run=sum(r["cells_run"] for r in rows), messages=sum(r["messages"] for r in rows),
                 rows=sorted(rows, key=lambda r: (r["condition"], r["fault_timing"], r["method"])),

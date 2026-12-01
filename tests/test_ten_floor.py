@@ -41,7 +41,8 @@ def test_cluster_settings_per_method():
     assert "--heartbeat-persistent" in exit_link.arguments() and "--heartbeat-persistent" not in fixed.arguments()
     for settings, method in ((exit_link, "exit_link"), (fixed, "fixed_retry")):
         args = settings.arguments()
-        assert args[args.index("--state-ttl") + 1] == "6" and "--connect-timeout" not in args
+        assert args[args.index("--state-ttl") + 1] == "6"
+        assert args[args.index("--connect-timeout") + 1] == "0.3"  # fixed after the stage-5 pilot, both methods
         policy = json.loads(args[args.index("--policy-10f") + 1])
         assert policy["method"] == method and policy["deadline_s"] == 6.0 and policy["attempt_reserve_s"] == 1.5
     custom = json.loads(json.dumps(ten_floor.SETTINGS))
@@ -189,8 +190,11 @@ def row(ack=False, duplicate=False, attempts=1):
     tries = [dict(number=i + 1, route=ROUTE, outcome="timeout", duration_ms=1.0) for i in range(attempts)]
     if ack:
         tries[-1]["outcome"] = "ack"
-    raw = dict(attempts=tries, ack=dict(duplicate=duplicate) if ack else None, elapsed_ms=100.0)
-    return dict(message_id="m", ack_received=ack, raw_response=raw)
+    raw = dict(attempts=tries, ack=dict(duplicate=duplicate) if ack else None, elapsed_ms=100.0, success=ack)
+    return dict(message_id="m", ack_received=ack, raw_response=raw, started_perf_ns=0, client_elapsed_ms=100.0)
+
+
+SOON, LATE, AFTER, CUT = 500_000_000, 7_000_000_000, 10_000_000_000, 9_000_000_000  # ns from send start
 
 
 def arrival(at, route=ROUTE):
@@ -198,22 +202,25 @@ def arrival(at, route=ROUTE):
 
 
 @pytest.mark.parametrize("message, events, observable, outcome, observation", [
-    (row(ack=True), [arrival(5)], True, "success_fresh_ack", "observed"),
-    (row(ack=True, duplicate=True, attempts=2), [arrival(5)], True, "success_duplicate_ack", "observed"),
-    (row(), [arrival(5)], True, "delivered_without_sender_ack", "observed"),
+    (row(ack=True), [arrival(SOON)], True, "success_fresh_ack", "observed"),
+    (row(ack=True, duplicate=True, attempts=2), [arrival(SOON)], True, "success_duplicate_ack", "observed"),
+    (row(), [arrival(SOON)], True, "delivered_without_sender_ack", "observed"),
     (row(), [], True, "not_delivered", "not_observed"),
     (row(), [], False, "delivery_unknown", "unobservable"),
-    (row(), [arrival(50)], True, "delivery_unknown", "observed_after_window"),
+    (row(), [arrival(LATE)], True, "arrived_late", "observed_late"),
+    (row(), [arrival(AFTER)], True, "arrived_late", "observed_after_window"),
 ])
 def test_arrival_and_ack_are_recorded_independently(message, events, observable, outcome, observation):
-    result = ten_floor.classify_message(message, events, cutoff=10, destination_observable=observable)
+    result = ten_floor.classify_message(message, events, cutoff=CUT, destination_observable=observable)
     assert result["outcome"] == outcome and result["destination_observation"] == observation
+    expected_primary = "success" if observation == "observed" else "unknown" if observation == "unobservable" else "failure"
+    assert result["primary_endpoint"] == expected_primary
 
 
 def test_duplicate_ack_is_not_a_new_delivery_through_the_retry_route():
-    result = ten_floor.classify_message(row(ack=True, duplicate=True, attempts=2), [arrival(5)], 10, True)
+    result = ten_floor.classify_message(row(ack=True, duplicate=True, attempts=2), [arrival(SOON)], CUT, True)
     assert result["ack_attempt"] == 2 and result["ack_duplicate"] and not result["new_delivery_via_retry"]
-    fresh = ten_floor.classify_message(row(ack=True, attempts=2), [arrival(5)], 10, True)
+    fresh = ten_floor.classify_message(row(ack=True, attempts=2), [arrival(SOON)], CUT, True)
     assert fresh["new_delivery_via_retry"] and fresh["outcome"] == "success_fresh_ack"
 
 
@@ -314,11 +321,13 @@ def test_running_attempt_is_cut_at_the_deadline_and_every_attempt_is_reported():
 def test_ack_after_the_deadline_is_never_a_success():
     message = row(ack=True)
     message["raw_response"]["elapsed_ms"] = 6200.0
-    result = ten_floor.classify_message(message, [arrival(5)], 10, True, deadline_ms=6000)
+    result = ten_floor.classify_message(message, [arrival(SOON)], CUT, True, deadline_ms=6000)
     assert result["ack_after_deadline"] and not result["ack_within_deadline"]
     assert result["outcome"] == "delivered_without_sender_ack"
     message["raw_response"]["elapsed_ms"] = 900.0
-    assert ten_floor.classify_message(message, [arrival(5)], 10, True)["outcome"] == "success_fresh_ack"
+    assert ten_floor.classify_message(message, [arrival(SOON)], CUT, True)["outcome"] == "success_fresh_ack"
+    message["client_elapsed_ms"] = 6100.0  # the source succeeded in time but the client got it after 6 s
+    assert not ten_floor.classify_message(message, [arrival(SOON)], CUT, True)["ack_within_deadline"]
 
 
 def test_equal_pause_mode_gives_both_methods_the_same_wait():
