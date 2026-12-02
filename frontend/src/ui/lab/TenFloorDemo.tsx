@@ -29,7 +29,7 @@ const STEPS: Step[] = [
   { key: 'sequential', title: '3 · 연속 장애 → 두 번째 우회', detail: `N12도 종료 후 ${SRC} → ${DST} 전송`, fail: ['N12'], send: true },
   { key: 'recover', title: '4 · 복구', detail: 'N10·N12 재시작 후 전송', recover: ['N10', 'N12'], send: true },
   { key: 'noroute', title: '5 · 경로 없음', detail: `N9+N10 종료 후 전송(5층 서·동 노드가 모두 없으면 위·아래가 끊김)`, fail: ['N9', 'N10'], send: true },
-  { key: 'cleanup', title: '6 · 정리', detail: 'N9·N10 재시작', recover: ['N9', 'N10'], send: false },
+  { key: 'cleanup', title: '6 · 원상복구', detail: 'N9·N10 재시작(시연 전 상태로)', recover: ['N9', 'N10'], send: false },
 ];
 
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));

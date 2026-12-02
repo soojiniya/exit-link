@@ -13,7 +13,7 @@ const portRange = (nodes: ReadonlyArray<{ port?: number }>) => {
 };
 
 /** 실험 프로세스 시작·종료와 노드별 장애·복구. 표시 상태는 실제 관측(useNetworkDerived)입니다. */
-export function ExperimentControl({ compact = false }: { compact?: boolean }) {
+export function ExperimentControl({ compact = false, wide = false }: { compact?: boolean; /** 10층 Lab: 20개 노드를 넓은 칸에 4열로 */ wide?: boolean }) {
   const hasToken = useApp((s) => s.hasToken);
   const network = useApp((s) => s.network);
   const { experiment, nodes } = useNetworkDerived();
@@ -47,7 +47,7 @@ export function ExperimentControl({ compact = false }: { compact?: boolean }) {
         )}
       </div>
       {disabledReason && <p className="-mt-1 mb-3 text-2xs text-ink-3" data-testid="experiment-disabled-reason">실험 시작 불가: {disabledReason}</p>}
-      <div className={cx('grid gap-2', compact ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3')} data-testid="lab-node-grid">
+      <div className={cx('grid gap-2', compact ? 'grid-cols-2' : wide ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3')} data-testid="lab-node-grid">
         {!nodes.length && <div className="col-span-full text-2xs text-ink-3">노드 관측 정보를 아직 받지 못했습니다.</div>}
         {nodes.map((n) => {
           const o = owned.get(n.id);

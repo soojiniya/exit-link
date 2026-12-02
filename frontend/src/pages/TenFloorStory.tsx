@@ -5,7 +5,6 @@ import { loadManifest, loadReplayCase, nodeViewsAt, type ReplayCase, type Replay
 import { LadderMap } from '@/ui/tenfloor/LadderMap';
 import { TF_METHOD, TF_STRATA, tenFloor, tenFloorValid } from '@/domain/tenFloorStudy';
 import { pct } from '@/domain/study';
-import { cx } from '@/ui/primitives';
 import type { NodeStatus } from '@/domain/network';
 
 /**
@@ -78,8 +77,28 @@ function scenes(cases: Cases): Scene[] {
   return out;
 }
 
-const statusOf = (c: ReplayCase, t: number): Record<string, NodeStatus> =>
-  Object.fromEntries(nodeViewsAt(c, t).map((v) => [v.id, v.status as NodeStatus]));
+const TONE = { ok: '#3FB27F', fail: '#E5484D', info: '#7CC8FF' } as const;
+const NAV_LABEL: Record<string, string> = { normal: '정상', single: '단일 장애', sequential: '연속 장애', recover: '복구', noroute: '경로 없음' };
+
+/**
+ * 장면 시점의 노드 상태(저장 기록). 장애 확인(fault_confirmed) 뒤 같은 노드의 재시작(node_started)이 기록된 경우,
+ * STORY 도식에서는 '장애' 대신 '재시작' 으로 표시합니다(기록 이벤트만 사용 · REPLAY 엔진 규칙은 바꾸지 않음).
+ */
+const restartedAt = (c: ReplayCase, t: number) => {
+  const last = new Map<string, { fault: number; start: number }>();
+  for (const e of c.events) {
+    if (e.offset_ms > t || !e.node) continue;
+    const v = last.get(e.node) ?? { fault: -1, start: -1 };
+    if (e.event === 'fault_confirmed') v.fault = e.offset_ms;
+    if (e.event === 'node_started') v.start = e.offset_ms;
+    last.set(e.node, v);
+  }
+  return new Set([...last].filter(([, v]) => v.fault >= 0 && v.start > v.fault).map(([k]) => k));
+};
+const statusOf = (c: ReplayCase, t: number): Record<string, NodeStatus> => {
+  const back = restartedAt(c, t);
+  return Object.fromEntries(nodeViewsAt(c, t).map((v) => [v.id, (back.has(v.id) ? 'recovering' : v.status) as NodeStatus]));
+};
 
 export default function TenFloorStory() {
   const [cases, setCases] = useState<Cases | null>(null);
@@ -96,61 +115,98 @@ export default function TenFloorStory() {
   const any = cases ? Object.values(cases)[0] : undefined;
   const floorOf = (loc: string) => Number(/^F(\d+)_/.exec(loc)?.[1] ?? 1);
 
+  const nav = [...list.map((sc) => ({ key: sc.key, label: NAV_LABEL[sc.key] ?? sc.kicker })), { key: 'results', label: '결과' }];
+  const go = (key: string) => document.getElementById(`story-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
   return (
     <div className="panel-scroll h-full" data-testid="tf-story">
-      <div className="mx-auto max-w-[1200px] space-y-16 px-6 pb-24 pt-12 md:px-10">
+      <div className="mx-auto max-w-[1280px] space-y-5 px-4 pb-16 pt-8 md:px-8">
         <header>
           <div className="eyebrow">EXIT-LINK · STORY · 10층</div>
-          <h1 className="mt-5 text-[clamp(36px,4.6vw,68px)] font-extralight leading-[1] tracking-[-0.04em] text-ink">
+          <h1 className="mt-3 text-[clamp(30px,3.6vw,52px)] font-extralight leading-[1.05] tracking-[-0.035em] text-ink">
             <span className="text-sheen font-light">10층, 20개 노드</span>에서도 길을 찾는다
           </h1>
-          <p className="mt-5 max-w-[70ch] text-[15px] leading-relaxed text-ink-2">
+          <p className="mt-3 max-w-[90ch] text-[14px] leading-relaxed text-ink-2">
             가상 10층 건물의 통신 노드 {any?.topology?.nodes.length ?? '—'}개 · 링크 {any?.topology?.edges.length ?? '—'}개가 실제 TCP 로 주고받은 10층 본 실험 기록을 따라갑니다.
             장면마다 사전등록 본 실험의 첫 블록(블록 0) 기록을 쓰며, 경로·시각·장애 노드는 모두 기록 이벤트에서 읽었습니다.
           </p>
           {problem && <div role="alert" className="mt-4 rounded-xl border border-[#E9954A]/40 bg-[#E9954A]/[0.06] px-4 py-3 text-[13px] text-[#F6C79A]">저장된 10층 기록을 불러오지 못했습니다: {problem}</div>}
         </header>
 
+        {/* 장면 흐름: 정상 → 단일 장애 → 연속 장애 → 복구 → 경로 없음 → 결과 */}
+        <nav aria-label="장면 순서" className="sticky top-0 z-20 -mx-1 rounded-2xl border border-white/[0.07] bg-[#0A0F17]/90 px-2 py-2 backdrop-blur" data-testid="tf-story-nav">
+          <ol className="flex flex-wrap items-center gap-1">
+            {nav.map((n, i) => (
+              <li key={n.key} className="flex items-center gap-1">
+                <button type="button" onClick={() => go(n.key)} className="lift inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.03] px-3 text-[12.5px] text-ink-2 hover:border-white/25 hover:text-ink" data-testid={`tf-story-nav-${n.key}`}>
+                  <span className="font-mono text-[11px] text-ink-3">{String(i + 1).padStart(2, '0')}</span>{n.label}
+                </button>
+                {i < nav.length - 1 && <span aria-hidden className="text-ink-3">→</span>}
+              </li>
+            ))}
+          </ol>
+        </nav>
+
         {!cases && !problem && <div className="glass h-[420px] animate-pulse rounded-[24px]" />}
-        {cases && list.map((sc, i) => {
+        {cases && list.map((sc) => {
           const c = cases[sc.caseId];
+          const st = statusOf(c, sc.t);
+          const byId = (a: string, b: string) => Number(a.slice(1)) - Number(b.slice(1));
+          const faults = Object.entries(st).filter(([, v]) => v === 'fail').map(([k]) => k).sort(byId);
+          const restarted = Object.entries(st).filter(([, v]) => v === 'recovering').map(([k]) => k).sort(byId);
           return (
-            <section key={sc.key} className={cx('grid items-center gap-8 md:grid-cols-[1fr_260px]', i % 2 === 1 && 'md:grid-cols-[260px_1fr]')} data-testid={`tf-story-${sc.key}`}>
-              <div className={cx(i % 2 === 1 && 'md:order-2')}>
+            <section key={sc.key} id={`story-${sc.key}`} className="glass scroll-mt-16 grid items-center gap-5 rounded-[22px] p-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.3fr)]" data-testid={`tf-story-${sc.key}`}>
+              <div className="min-w-0">
                 <div className="font-mono text-[12px] tracking-[0.14em] text-ink-3">{sc.kicker}</div>
-                <h2 className="mt-3 text-[clamp(24px,2.6vw,36px)] font-light leading-tight tracking-[-0.02em] text-ink">{sc.title}</h2>
-                <ul className="mt-4 space-y-1.5 text-[14px] leading-relaxed text-ink-2">
+                <h2 className="mt-2 text-[clamp(21px,2vw,28px)] font-light leading-tight tracking-[-0.02em] text-ink">{sc.title}</h2>
+                <ul className="mt-3 space-y-1 text-[14px] leading-relaxed text-ink-2 [overflow-wrap:anywhere]">
                   {sc.body.map((b) => <li key={b}>{b}</li>)}
-                  {sc.route && <li className="font-mono text-[12.5px] text-[#BFE4FF]">{sc.route.join(' → ')}</li>}
                 </ul>
-                <div className="mt-4 flex flex-wrap gap-2 text-[12px] text-ink-3">
+                {sc.route && <div className="mt-2 break-words font-mono text-[13px] leading-relaxed text-[#BFE4FF]">{sc.route.join(' → ')}</div>}
+                <div className="mt-3 flex flex-wrap gap-2 text-[12px] text-ink-3">
                   <span className="rounded-full border border-white/12 px-2.5 py-0.5">기록 {c.cell.cell} · {c.cell.method === 'exit_link' ? 'EXIT-LINK' : 'Fixed+Retry'}</span>
                   <Link to={`/twin?mode=cinematic&case=${c.cell.cell}`} className="inline-flex items-center gap-1 rounded-full border border-white/12 px-2.5 py-0.5 text-ink-2 hover:text-ink"><Clapperboard size={12} /> CINEMATIC</Link>
                   <Link to={`/replay?case=${c.cell.cell}`} className="inline-flex items-center gap-1 rounded-full border border-white/12 px-2.5 py-0.5 text-ink-2 hover:text-ink">REPLAY <ArrowUpRight size={11} /></Link>
                 </div>
               </div>
-              <div className={cx('glass rounded-[22px] p-3', i % 2 === 1 && 'md:order-1')}>
-                <LadderMap
-                  nodes={c.topology?.nodes.map((n) => ({ id: n.id, location_id: n.location_id ?? '' })) ?? []}
-                  edges={c.topology?.edges ?? []}
-                  floorOf={floorOf}
-                  status={statusOf(c, sc.t)}
-                  route={sc.route}
-                  previous={sc.previous}
-                  routeTone={sc.tone}
-                  height={380}
-                  className="h-auto w-full"
-                  title={`${sc.kicker} — ${c.cell.cell} 기록 ${sc.t.toFixed(0)} ms 시점`}
-                />
-                <div className="px-1 text-[10.5px] text-ink-3">기록 {sc.t.toFixed(0)} ms 시점 · 빨강: 장애 확인 · 주황: 이웃이 의심·장애로 판정 · 회색: 기록 없음</div>
+              <div className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#0B111A]/70 p-3">
+                <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[12px]" data-testid={`tf-story-${sc.key}-legend`}>
+                  {faults.length > 0 && <span className="rounded-full border border-[#E5484D]/50 bg-[#E5484D]/[0.1] px-2 py-0.5 text-[#FF9EA1]">장애 {faults.join(' · ')}</span>}
+                  {restarted.length > 0 && <span className="rounded-full border border-[#7CC8FF]/50 bg-[#7CC8FF]/[0.08] px-2 py-0.5 text-[#BFE4FF]">재시작 {restarted.join(' · ')}</span>}
+                  {sc.route ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5" style={{ borderColor: `${TONE[sc.tone]}66`, color: TONE[sc.tone] }}>
+                      <span className="h-[3px] w-4 rounded" style={{ background: TONE[sc.tone] }} />{sc.previous ? '우회 경로' : '전송 경로'}
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-[#E5484D]/50 px-2 py-0.5 text-[#FF9EA1]">전송 경로 없음</span>
+                  )}
+                  {sc.previous && <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E08A3C]/50 px-2 py-0.5 text-[#F2B47A]"><span className="h-0 w-4 border-t-2 border-dashed border-[#E08A3C]" />이전 경로</span>}
+                  <span className="ml-auto font-mono text-[11.5px] text-ink-3">기록 {sc.t.toFixed(0)} ms 시점</span>
+                </div>
+                {(() => {
+                  const props = {
+                    nodes: c.topology?.nodes.map((n) => ({ id: n.id, location_id: n.location_id ?? '' })) ?? [],
+                    edges: c.topology?.edges ?? [],
+                    floorOf, status: st, route: sc.route, previous: sc.previous, routeTone: sc.tone,
+                    title: `${sc.kicker} — ${c.cell.cell} 기록 ${sc.t.toFixed(0)} ms 시점`,
+                  };
+                  // 넓은 화면은 가로 도식(글 옆에 크게), 휴대폰 폭은 세로 도식
+                  return (
+                    <>
+                      <LadderMap {...props} horizontal markFaults className="hidden h-auto w-full sm:block" />
+                      <LadderMap {...props} height={380} className="mx-auto block h-auto w-full max-w-[260px] sm:hidden" />
+                    </>
+                  );
+                })()}
+                <div className="px-1 text-[11.5px] text-ink-3">빨강: 장애 확인 · 주황: 이웃이 의심·장애로 판정 · 재시작 노드는 위 ‘재시작’ 표시 · 회색: 기록 없음</div>
               </div>
             </section>
           );
         })}
 
-        <section className="space-y-5" data-testid="tf-story-results">
+        <section id="story-results" className="glass scroll-mt-16 space-y-4 rounded-[22px] p-5" data-testid="tf-story-results">
           <div className="font-mono text-[12px] tracking-[0.14em] text-ink-3">06 · 사전등록 본 실험 결과</div>
-          <h2 className="text-[clamp(24px,2.6vw,36px)] font-light leading-tight tracking-[-0.02em] text-ink">조건마다 20블록, 1,200개 메시지</h2>
+          <h2 className="text-[clamp(21px,2vw,28px)] font-light leading-tight tracking-[-0.02em] text-ink">조건마다 20블록, 1,200개 메시지</h2>
           {!tenFloorValid ? (
             <p className="text-[13px] text-[#F6C79A]">10층 분석 파일 검증에 실패해 수치를 표시하지 않습니다.</p>
           ) : (
@@ -160,7 +216,7 @@ export default function TenFloorStory() {
                 return (
                   <div key={st.scope} className="glass rounded-2xl px-4 py-3">
                     <div className="text-[12px] text-ink-3">{st.label}</div>
-                    <div className="mt-2 flex items-baseline justify-between font-mono text-[13px]">
+                    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 font-mono text-[13px]">
                       <span style={{ color: TF_METHOD.fixed_retry.color }}>F+R {pct(r.fixed_retry.rate, 1)}</span>
                       <span style={{ color: TF_METHOD.exit_link.color }}>EXIT {pct(r.exit_link.rate, 1)}</span>
                     </div>

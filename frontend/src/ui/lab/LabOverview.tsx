@@ -123,7 +123,7 @@ export function labSteps(e: Env): LabStep[] {
     {
       key: 'run', no: '03', title: '실험 실행', target: 'lab-sec-run',
       state: running || st === 'starting' || st === 'stopping' ? 'active' : st === 'failed' ? 'attention' : enabled && e.hasToken ? 'idle' : 'blocked',
-      detail: running ? `실행 중 · 노드 ${e.experiment?.nodes.filter((n) => n.running).length ?? 0}개` : st === 'failed' ? e.experiment?.last_error ?? '실험 실패 기록' : !enabled ? '서버에서 실험 실행 비활성화' : e.hasToken ? '시작 가능(실제 프로세스 6개)' : '토큰 필요',
+      detail: running ? `실행 중 · 노드 ${e.experiment?.nodes.filter((n) => n.running).length ?? 0}개` : st === 'failed' ? e.experiment?.last_error ?? '실험 실패 기록' : !enabled ? '서버에서 실험 실행 비활성화' : e.hasToken ? `시작 가능(실제 프로세스 ${profileInfo().nodes}개)` : '토큰 필요',
     },
     {
       key: 'control', no: '04', title: '장애 및 메시지 제어', target: 'lab-sec-control',
@@ -400,15 +400,15 @@ export function RecordedShortcuts() {
           const failed = f.acked < f.total;
           return (
             <article key={f.id} className="glass-inset spotlight lift group relative flex flex-col rounded-2xl p-4 hover:border-white/20" data-testid={`lab-case-${f.id}`}>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-mono text-[12px] text-ink-3">{f.id} · 저장된 기록</span>
-                <span className="flex gap-1.5">
+                <span className="flex flex-wrap gap-1.5">
                   <Chip tone={f.method === 'EXIT-LINK' ? 'action' : 'neutral'}>{f.method}</Chip>
                   <Chip>{strata.get(`${cond}/${timing ?? 'none'}`) ?? f.condition}</Chip>
                 </span>
               </div>
               <h3 className="mt-2 text-[16px] font-medium text-ink">{f.title}</h3>
-              <div className="mt-2 font-mono text-[12.5px]">
+              <div className="mt-2 break-all font-mono text-[12.5px]">
                 {f.reroute ? (
                   <span><s className="text-[#FF9EA1]/80">{f.reroute.from?.join('→')}</s> <span className="text-ink-3">⇒</span> <span className="text-[#BFE4FF]">{f.reroute.to.join('→')}</span></span>
                 ) : (
@@ -420,7 +420,7 @@ export function RecordedShortcuts() {
                 {' · '}장애 {f.faults.length ? f.faults.map((x) => x.node).join('·') : '없음'}
                 {' · '}재전송 {f.retries}회
               </div>
-              <div className="mt-auto flex items-center justify-between pt-4">
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4">
                 <Link to={`/twin?mode=cinematic&case=${f.id}`} data-testid={`lab-case-${f.id}-cinematic`} aria-label={`${f.id} ${f.title} CINEMATIC 으로 보기`} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#CFEAFF] after:absolute after:inset-0 after:rounded-2xl after:content-['']">
                   <Clapperboard size={13} /> CINEMATIC
                 </Link>
@@ -434,5 +434,51 @@ export function RecordedShortcuts() {
         })}
       </div>
     </div>
+  );
+}
+
+// ── 10층 전용: 시연 진행 순서(제어 권한 → 실험 시작 → 시연 실행) ─────────────
+/** 상태 카드·단계 카드를 한 줄로 압축합니다. 값은 labSteps 와 같은 실제 상태에서만 계산합니다. */
+export function TenFloorLabFlow({ env }: { env: Env }) {
+  const s = labSteps(env);
+  const env1 = s.find((x) => x.key === 'env')!;
+  const run = s.find((x) => x.key === 'run')!;
+  const running = env.experiment?.status === 'running';
+  const demo: LabStep = isPublicDemo()
+    ? { key: 'demo', no: '3', title: '시연 실행', target: 'lab-sec-10f', state: 'blocked', detail: '읽기 전용 · 로컬 실험 환경에서만 실행' }
+    : {
+      key: 'demo', no: '3', title: '시연 실행', target: 'lab-sec-10f',
+      state: running && env.hasToken && env.scenario ? 'idle' : running && env.hasToken ? 'attention' : 'blocked',
+      detail: !running ? '실험 실행 중에만 가능' : !env.hasToken ? '토큰 필요' : env.scenario ? `시나리오 rev ${env.scenario.state.revision} · 정상 → … → 원상복구` : '시나리오 생성 후 진행(3번 카드 왼쪽)',
+    };
+  const steps: LabStep[] = [{ ...env1, no: '1', title: '제어 권한' }, { ...run, no: '2', title: '실험 시작' }, demo];
+  return (
+    <ol className="grid grid-cols-1 gap-2 md:grid-cols-3" aria-label="10층 시연 진행 순서" data-testid="lab-flow-10f">
+      {steps.map((st, i) => {
+        const v = STEP_STYLE[st.state];
+        return (
+          <li key={st.key} className="relative">
+            <button
+              type="button"
+              onClick={() => document.getElementById(st.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              data-testid={`lab-flow-${st.key}`}
+              data-state={st.state}
+              className="lift glass flex h-full w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left hover:border-white/20"
+              style={{ boxShadow: `inset 0 1px 0 rgba(255,255,255,0.06), 0 0 0 1px ${v.color}${st.state === 'blocked' || st.state === 'idle' ? '22' : '44'}` }}
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border font-mono text-[14px] font-semibold" style={{ borderColor: `${v.color}66`, color: v.color }}>{st.no}</span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-2">
+                  <span className="text-[15px] font-medium text-ink">{st.title}</span>
+                  <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ color: v.color, background: `${v.color}18` }}>{v.label}</span>
+                </span>
+                <span className="mt-0.5 block truncate text-[12.5px] text-ink-3" title={st.detail}>{st.detail}</span>
+              </span>
+            </button>
+            {i < steps.length - 1 && <ArrowRight aria-hidden size={14} className="absolute -right-[11px] top-1/2 z-10 hidden -translate-y-1/2 text-ink-3 md:block" />}
+          </li>
+        );
+      })}
+    </ol>
   );
 }

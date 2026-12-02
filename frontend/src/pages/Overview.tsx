@@ -14,7 +14,7 @@ import { STRATA, pValue, pct, pctRange, pp, ppRange, rowOf, study, studyValid } 
 import { fair, fairValid } from '@/domain/fairRetry';
 import { tenFloor, tenFloorValid } from '@/domain/tenFloorStudy';
 import { isTenFloor, profileInfo } from '@/domain/profile';
-import { TenFloorResults } from '@/ui/study/TenFloorResults';
+import { TenFloorOverviewSummary } from '@/ui/study/TenFloorResults';
 import { loadManifest, loadReplayCase } from '@/domain/replayEngine';
 import { caseFacts, type CaseFacts } from '@/ui/overview/recordedCases';
 import { CH, ChartCard, Legend, SimpleTable, TipBox, axisProps } from '@/ui/charts';
@@ -173,9 +173,9 @@ export default function Overview() {
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             <StatusCard icon={<Network size={16} />} label="TCP 노드 실행" value={nodeValue} sub={nodeSub} tone={nodeTone} testId="ov-card-nodes">
               {observed && total > 0 && (
-                <div className="mt-3 grid grid-cols-6 gap-1.5" aria-label="노드별 관측 상태">
+                <div className={cx('mt-3 grid gap-1.5', isTenFloor() ? 'grid-cols-10 gap-1' : 'grid-cols-6')} aria-label="노드별 관측 상태">
                   {a.nodes.map((n) => (
-                    <div key={n.id} className="glass-inset flex flex-col items-center gap-1 rounded-lg py-1.5" title={`${n.id} · ${NODE_STATUS_LABEL[n.status]} · ${labels.get(n.locationId) ?? n.locationId} · ${n.reason}`}>
+                    <div key={n.id} className={cx('glass-inset flex flex-col items-center gap-1 rounded-lg', isTenFloor() ? 'py-1' : 'py-1.5')} title={`${n.id} · ${NODE_STATUS_LABEL[n.status]} · ${labels.get(n.locationId) ?? n.locationId} · ${n.reason}`}>
                       <Dot color={STATUS_COLOR[n.status]} size={7} />
                       <span className="font-mono text-[10.5px] text-ink-2">{n.id}</span>
                     </div>
@@ -339,11 +339,11 @@ function TenFloorResearch() {
         id="ov-research-10f"
         kicker="Recorded Study · 10F"
         title="저장된 연구 결과 · 10층 본 실험"
-        desc="과거 실험 결과입니다(실시간 운영 성능 아님). 사전등록 10층 본 실험의 분석 JSON 값을 그대로 표시하며, 3층 연구와 합치지 않습니다."
+        desc="과거 실험 결과입니다(실시간 운영 성능 아님). 사전등록 10층 본 실험의 분석 JSON 값을 그대로 표시하며, 3층 연구와 합치지 않습니다. 상세 통계·ACK·지연·설정 표는 Analytics 에 있습니다."
         tone="recorded"
         right={<Link to="/analytics" className="lift inline-flex items-center gap-1 rounded-full border border-ice/30 bg-ice/[0.07] px-3 py-1 text-[12px] text-ice hover:text-ink" data-testid="ov-link-10f">Analytics 에서 자세히 <ArrowUpRight size={12} /></Link>}
       />
-      <TenFloorResults />
+      <TenFloorOverviewSummary />
     </section>
   );
 }
@@ -503,6 +503,12 @@ function RecordedCases() {
     return () => ctl.abort();
   }, []);
   const strataLabel = useMemo(() => new Map(STRATA.map((s) => [s.scope, s.label])), []);
+  // 10층: 기본으로 대표 기록 3건(정상 EXIT · 단일 장애 EXIT · 단일 장애 Fixed+Retry)만 보이고 나머지는 '전체 보기'
+  const [showAll, setShowAll] = useState(false);
+  const tf = isTenFloor();
+  const featured = tf && facts ? FEATURED_10F.map((id) => facts.find((f) => f.id === id)).filter((f): f is CaseFacts => !!f) : null;
+  const visible = facts && tf && !showAll && featured && featured.length ? featured : facts;
+  const hidden = facts && visible ? facts.length - visible.length : 0;
 
   return (
     <section aria-labelledby="ov-cases" className="space-y-5" data-testid="ov-cases">
@@ -511,14 +517,14 @@ function RecordedCases() {
         kicker="Recorded Experiments"
         title="저장된 실험 기록"
         desc={isTenFloor()
-          ? `10층 본 실험(사전등록) 블록 0의 실제 TCP 기록 ${facts?.length ?? ''}건입니다(조건·방식마다 첫 블록 셀, 결과로 고르지 않음). 3층 연구의 기록이 아닙니다. 카드를 누르면 해당 사례가 선택된 CINEMATIC 화면으로 이동합니다. 메시지 이동은 시각적 보간이며 사람의 대피 동선이 아닙니다.`
+          ? `10층 본 실험(사전등록) 블록 0의 실제 TCP 기록 ${facts?.length ?? ''}건입니다(조건·방식마다 첫 블록 셀, 결과로 고르지 않음). 카드를 누르면 해당 사례의 CINEMATIC 으로 이동합니다. 메시지 이동은 시각적 보간이며 사람의 대피 동선이 아닙니다.`
           : `초기 비교(${study.protocol}) 실행의 실제 TCP 기록 3건입니다(Fixed 재시도 ${study.settings.fixed_retries}회 조건). 최종 공정 비교(${fair.protocol})의 기록이 아닙니다. 카드를 누르면 해당 사례가 선택된 CINEMATIC 화면으로 이동합니다. 메시지 이동은 시각적 보간이며 사람의 대피 동선이 아닙니다.`}
         tone="recorded"
       />
       {problem && <div role="alert" className="rounded-2xl border border-[#E9954A]/40 bg-[#E9954A]/[0.06] px-4 py-3 text-[13px] text-[#F6C79A]">저장된 실험 기록을 불러오지 못했습니다: {problem}</div>}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {!facts && !problem && [0, 1, 2].map((i) => <div key={i} className="glass h-[260px] animate-pulse rounded-[22px]" />)}
-        {facts?.map((f) => {
+        {visible?.map((f) => {
           const failed = f.acked < f.total;
           const key = `${f.condition.split(' · ')[0]}/${f.condition.split(' · ')[1] ?? 'none'}`;
           return (
@@ -581,9 +587,20 @@ function RecordedCases() {
           );
         })}
       </div>
+      {tf && facts && (hidden > 0 || showAll) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12.5px] text-ink-3">{showAll ? `저장된 10층 기록 ${facts.length}건 전체` : `대표 기록 ${visible?.length ?? 0}건 · 나머지 ${hidden}건은 전체 보기에서 확인`}</span>
+          <button type="button" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll} className="lift inline-flex h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 text-[12.5px] text-ink hover:border-white/25" data-testid="ov-cases-toggle">
+            {showAll ? '대표 기록만 보기' : `전체 보기 (${facts.length}건)`}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
+
+/** 10층 Overview 기본 표시 기록(결과가 아니라 시연 흐름 기준: 정상 EXIT · 단일 장애 EXIT · 단일 장애 Fixed+Retry) */
+const FEATURED_10F = ['basic-t011', 'basic-t006', 'basic-t007'];
 
 // ── 조각 ───────────────────────────────────────────────────
 function ZoneHeader({ id, kicker, title, desc, tone, right }: { id: string; kicker: string; title: string; desc?: string; tone: 'live' | 'recorded' | 'neutral'; right?: ReactNode }) {
