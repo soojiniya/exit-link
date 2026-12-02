@@ -20,6 +20,8 @@ import { PROFILES } from '../src/domain/profile';
 import { TEN_FLOOR_WEST_STAIR } from '../src/domain/presets';
 import { TF_STRATA, TF_SUPPLEMENTARY, tenFloor, tenFloorProblems } from '../src/domain/tenFloorStudy';
 import { eventsSorted, isManifest, isReplayCase, messageProgressAt, nodeViewsAt, replayDuration, type ReplayCase } from '../src/domain/replayEngine';
+import { TEN_FLOOR_CORE_CASES } from '../src/ui/replay/TenFloorCasePicker';
+import { tenFloorReplayPlaces } from '../src/domain/replayPlaces';
 
 const FRONTEND = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = resolve(FRONTEND, '..');
@@ -50,6 +52,12 @@ for (const [p, b, c] of [['10f', b10, c10], ['3f', b3, c3]] as const) {
   check(info.floors === b.floors.length && info.nodes === c.nodes.length && info.links === c.edges.length, `${p}: 층 ${b.floors.length} · 노드 ${c.nodes.length} · 링크 ${c.edges.length}`);
 }
 check(b10.nodes.length === 42 && b10.nodes.filter((n) => n.kind === 'exit').length === 2, '10f: 위치 42개 · 출구 2개');
+// REPLAY 화면(건물 API 미연결)에서 쓰는 위치 목록 = 백엔드 건물 정의(층·종류·이름) 42개 모두 일치
+{
+  const rp = tenFloorReplayPlaces();
+  const full = b10.nodes as { id: string; floor: number; kind: string; label: string }[];
+  check(rp.size === full.length && full.every((n) => { const x = rp.get(n.id); return !!x && x.floor === n.floor && x.kind === n.kind && x.label === n.label; }), `REPLAY 위치 목록 ${rp.size}개 = building_10f.json(층·종류·이름)`);
+}
 
 // 2. 프리셋
 const sc = read<{ starts: string[]; steps: { fire_locations: string[]; dangerous_nodes: string[]; blocked_nodes: string[]; blocked_passages: unknown[] }[] }>(resolve(SIM, 'disaster_scenario_10f.json'));
@@ -83,6 +91,14 @@ const manifest: unknown = read(resolve(PUB, 'manifest.json'));
 check(isManifest(manifest), 'replay-10f manifest 형식');
 const cases = isManifest(manifest) ? manifest.cases : [];
 check(cases.length >= 5, `replay-10f 사례 ${cases.length}건`);
+// REPLAY 핵심 시나리오 5개(선택 UI)는 실제 기록을 가리키고, 각 기록의 조건·방식이 이름과 맞아야 함
+const CORE_COND: Record<string, string> = { normal: 'normal', single: 'single_failure', sequential: 'sequential_failures', recover: 'restart', noroute: 'no_route' };
+check(TEN_FLOOR_CORE_CASES.length === 5 && new Set(TEN_FLOOR_CORE_CASES.map((c) => c.id)).size === 5, 'REPLAY 핵심 시나리오 5개(중복 없음)');
+for (const c of TEN_FLOOR_CORE_CASES) {
+  const entry = cases.find((e) => e.id === c.id);
+  const d = entry ? (read(resolve(PUB, entry.file)) as ReplayCase) : null;
+  check(!!d && d.cell.condition === CORE_COND[c.key] && d.cell.method === 'exit_link', `REPLAY 핵심 '${c.label}' = ${c.id} (${d?.cell.condition ?? '없음'} · ${d?.cell.method ?? '-'})`);
+}
 const layout = read<{ building_id: string; places: Record<string, { position: [number, number] }> }>(resolve(FRONTEND, 'src', 'data', 'building-layout-10f.json'));
 check(layout.building_id === b10.building_id, '10층 배치 building_id');
 const floorOf = new Map(b10.nodes.map((n) => [n.id, n.floor]));

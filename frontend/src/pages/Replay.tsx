@@ -17,6 +17,9 @@ import { LegendCard } from '@/ui/network/NetworkHud';
 import { HudTile } from '@/ui/twin/HudTile';
 import { Dot, Empty, cx } from '@/ui/primitives';
 import { useApp } from '@/store/store';
+import { isTenFloor } from '@/domain/profile';
+import { TenFloorCasePicker } from '@/ui/replay/TenFloorCasePicker';
+import { tenFloorReplayPlaces } from '@/domain/replayPlaces';
 
 /**
  * REPLAY · Playback Inspector.
@@ -45,7 +48,12 @@ const mq = (q: string) => typeof window !== 'undefined' && !!window.matchMedia?.
 export default function Replay() {
   const [params, setParams] = useSearchParams();
   const building = useApp((s) => s.building);
-  const places = useMemo(() => new Map<string, Place>((building?.building.nodes ?? []).map((n) => [n.id, n])), [building]);
+  // 10층: REPLAY 는 건물 API 에 연결하지 않으므로, 건물 정의가 아직 없으면 배치 파일의 위치 ID 로 층을 정합니다(verify:ten-floor 가 백엔드 정의와 대조).
+  const tf = isTenFloor();
+  const places = useMemo(
+    () => (building ? new Map<string, Place>(building.building.nodes.map((n) => [n.id, n])) : tf ? tenFloorReplayPlaces() : new Map<string, Place>()),
+    [building, tf],
+  );
 
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [caseId, setCaseId] = useState('');
@@ -254,43 +262,60 @@ export default function Replay() {
     <div className="flex h-full min-h-0 flex-col overflow-y-auto lg:overflow-hidden" data-testid="rp-root">
       {/* ── A. Playback Control Center ── */}
       <section className="glass-chrome relative z-20 shrink-0 border-b px-4 pb-3 pt-3.5 md:px-6" aria-label="재생 제어">
-        <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-          <div className="min-w-[240px] flex-1">
-            <div className="eyebrow">REPLAY · Playback Inspector</div>
-            <h1 className="mt-1.5 text-[clamp(22px,2vw,30px)] font-light leading-none tracking-[-0.03em] text-ink"><span className="text-sheen font-normal">실험 기록 재생 분석</span></h1>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+        {tf ? (
+          <>
+            {/* 10층: 제목 한 줄 + 핵심 시나리오 탭(설명 한 줄) — 아래 재생 줄과 바로 이어짐 */}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="eyebrow">REPLAY</span>
+              <h1 className="text-[20px] font-normal leading-none tracking-[-0.02em] text-ink"><span className="text-sheen">실험 기록 재생 분석</span></h1>
               <span className="pill w-fit border-ice/40 bg-ice/[0.08] text-[11.5px] font-semibold text-ice" data-testid="replay-badge"><History size={12} /> REPLAY · 저장된 실험 기록 · 실시간 아님</span>
               <span className="pill border-white/10 bg-white/[0.03] text-[11.5px] text-ink-2" data-testid="rp-cell">{methodLabel} · {trial.cell.condition}{trial.cell.fault_timing && trial.cell.fault_timing !== 'none' ? ` · ${trial.cell.fault_timing}` : ''}</span>
             </div>
+            <div className="mt-2.5">
+              <TenFloorCasePicker manifest={manifest} caseId={caseId} onSelect={setCaseId} detail />
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
+            <div className="min-w-[240px] flex-1">
+              <div className="eyebrow">REPLAY · Playback Inspector</div>
+              <h1 className="mt-1.5 text-[clamp(22px,2vw,30px)] font-light leading-none tracking-[-0.03em] text-ink"><span className="text-sheen font-normal">실험 기록 재생 분석</span></h1>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="pill w-fit border-ice/40 bg-ice/[0.08] text-[11.5px] font-semibold text-ice" data-testid="replay-badge"><History size={12} /> REPLAY · 저장된 실험 기록 · 실시간 아님</span>
+                <span className="pill border-white/10 bg-white/[0.03] text-[11.5px] text-ink-2" data-testid="rp-cell">{methodLabel} · {trial.cell.condition}{trial.cell.fault_timing && trial.cell.fault_timing !== 'none' ? ` · ${trial.cell.fault_timing}` : ''}</span>
+              </div>
+            </div>
+            {/* 사례 선택: 라디오 그룹(←/→ 키로 이동) */}
+            {(
+              <div role="radiogroup" aria-label="재생 사례" onKeyDown={onCaseKey} className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3 xl:w-auto xl:min-w-[720px]">
+                {manifest?.cases.map((c) => {
+                  const on = c.id === caseId;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      tabIndex={on ? 0 : -1}
+                      data-testid={`rp-case-${c.id}`}
+                      onClick={() => setCaseId(c.id)}
+                      className={cx('lift spotlight min-w-0 rounded-2xl border px-3.5 py-2 text-left transition', on ? 'border-[#7CC8FF]/55 bg-[#7CC8FF]/[0.09] shadow-[0_0_0_1px_rgba(124,200,255,0.25),0_0_28px_-12px_#7CC8FF]' : 'border-white/[0.09] bg-white/[0.025] hover:border-white/20')}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={cx('truncate text-[13.5px] font-medium', on ? 'text-ink' : 'text-ink-2')}>{c.title}</span>
+                        <span className="shrink-0 font-mono text-[11px] text-ink-3">{c.id}</span>
+                      </div>
+                      <div className="rp-short-hide mt-0.5 truncate text-[11.5px] text-ink-3" title={c.description}>{c.description}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          {/* 사례 선택: 라디오 그룹(←/→ 키로 이동) */}
-          <div role="radiogroup" aria-label="재생 사례" onKeyDown={onCaseKey} className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3 xl:w-auto xl:min-w-[720px]">
-            {manifest?.cases.map((c) => {
-              const on = c.id === caseId;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  tabIndex={on ? 0 : -1}
-                  data-testid={`rp-case-${c.id}`}
-                  onClick={() => setCaseId(c.id)}
-                  className={cx('lift spotlight min-w-0 rounded-2xl border px-3.5 py-2 text-left transition', on ? 'border-[#7CC8FF]/55 bg-[#7CC8FF]/[0.09] shadow-[0_0_0_1px_rgba(124,200,255,0.25),0_0_28px_-12px_#7CC8FF]' : 'border-white/[0.09] bg-white/[0.025] hover:border-white/20')}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={cx('truncate text-[13.5px] font-medium', on ? 'text-ink' : 'text-ink-2')}>{c.title}</span>
-                    <span className="shrink-0 font-mono text-[11px] text-ink-3">{c.id}</span>
-                  </div>
-                  <div className="rp-short-hide mt-0.5 truncate text-[11.5px] text-ink-3" title={c.description}>{c.description}</div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        )}
 
         {/* 재생 컨트롤 */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className={cx('flex flex-wrap items-center gap-2', tf ? 'mt-2' : 'mt-3')}>
           <IconBtn label="초기화" title="처음으로(Home)" onClick={() => { pb.reset(); setInspected(null); stopAt.current = null; }}><RotateCcw size={14} /></IconBtn>
           <IconBtn label="이전 이벤트" title="이전 이벤트(←) · 현재 필터 기준" disabled={!prevEv} onClick={() => prevEv && jumpTo(prevEv)}><ChevronLeft size={16} /></IconBtn>
           <button
@@ -348,8 +373,9 @@ export default function Replay() {
       <div className="flex shrink-0 flex-col lg:min-h-0 lg:flex-1 lg:flex-row">
         <div className="flex min-w-0 flex-col lg:min-h-0 lg:flex-1">
           {/* Network Playback: 위 상태 띠(겹치지 않음) + 토폴로지 */}
-          <div className="nm-stage relative flex h-[520px] shrink-0 flex-col overflow-hidden lg:h-auto lg:min-h-[300px] lg:flex-1" data-testid="rp-topology" aria-label="네트워크 재생">
-            <div className="rp-hud relative z-30 grid shrink-0 grid-cols-2 gap-2 px-4 pr-14 pt-3 lg:grid-cols-4 2xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.35fr)]">
+          <div className={cx('nm-stage relative flex shrink-0 flex-col overflow-hidden lg:h-auto lg:flex-1', tf ? 'h-[560px] lg:min-h-[340px] lg:flex-row' : 'h-[520px] lg:min-h-[300px]')} data-testid="rp-topology" aria-label="네트워크 재생">
+            {/* 10층: 상태 카드 4개를 그래프 왼쪽 세로 열로(넓은 화면) — 그래프 높이를 확보해 1F~10F 를 한 화면에 */}
+            <div className={cx('rp-hud relative z-30 grid shrink-0 gap-2 px-4 pt-3', tf ? 'grid-cols-2 pr-14 lg:w-[250px] lg:grid-cols-1 lg:content-start lg:overflow-y-auto lg:pb-3 lg:pr-0' : 'grid-cols-2 pr-14 lg:grid-cols-4 2xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.35fr)]')}>
               <HudTile
                 label={`M${sel.position} 경로 ${following ? '· 자동 추적' : picked ? '· 포커스' : '· 선택 이벤트'}`}
                 value={sel.route ? sel.route.join(' → ') : '경로 기록 없음'}
@@ -373,7 +399,7 @@ export default function Replay() {
                 testId="rp-hud-event"
               />
             </div>
-            <div className="relative min-h-0 flex-1">
+            <div className="relative min-h-0 min-w-0 flex-1">
               <TopologyFlow
                 topology={{ nodes: trial.topology?.nodes.map((n) => ({ id: n.id, location_id: n.location_id ?? '' })) ?? [] }}
                 network={null}
@@ -388,9 +414,10 @@ export default function Replay() {
                 onSelectLink={(a, b) => { setSelLink(`${a}-${b}`); setSelNode(null); setInsOpen(true); }}
                 replay={overlay}
                 unplaced={unplaced}
+                fitAll={tf}
               />
               <div aria-hidden className="stage-vignette pointer-events-none absolute inset-0" />
-              <div className="absolute bottom-3 left-4 z-30 flex flex-col items-start gap-2">
+              <div className={cx('absolute z-30 flex flex-col gap-2', tf ? 'right-[60px] top-3 items-end' : 'bottom-3 left-4 items-start')} data-testid="rp-legend-wrap">
                 {unplaced && (
                   <span data-testid="rp-unplaced" className="pill border-white/12 bg-black/50 text-[11px] text-ink-2" title="층·위치 이름은 GET /api/v1/building 의 건물 정의를 씁니다. 받지 못하면 서·동 위치(배치 파일)와 기록의 노드 순서로 개략 배치합니다. 연결 관계는 기록 그대로입니다.">
                     건물 정의 미수신 · 노드 위치는 개략 배치(층 아님)
@@ -711,7 +738,7 @@ function MessageResults({ trial, progress, sel, picked, setPicked, tableOpen, se
   trial: ReplayCase; progress: MessageProgress[]; sel: MessageProgress; picked: string | null; setPicked: (id: string | null) => void; tableOpen: boolean; setTableOpen: (v: boolean) => void; focusEvent: (id: string) => void;
 }) {
   return (
-    <section className="glass-chrome relative z-10 shrink-0 border-t lg:max-h-[42vh] lg:overflow-y-auto" aria-label="메시지 결과" data-testid="rp-messages">
+    <section className={cx('glass-chrome relative z-10 shrink-0 border-t lg:overflow-y-auto', isTenFloor() ? 'lg:max-h-[170px]' : 'lg:max-h-[42vh]')} aria-label="메시지 결과" data-testid="rp-messages">
       <div className="space-y-2.5 px-4 py-3 md:px-5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-3">Message Results</span>

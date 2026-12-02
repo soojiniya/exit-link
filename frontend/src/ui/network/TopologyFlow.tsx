@@ -167,7 +167,7 @@ function DenseTcpNode({ data, c, alarm, pulseColor }: { data: TcpNodeData; c: st
       data-status={state.status}
       data-selected={selected || undefined}
       data-dense="1"
-      title={`${state.id} · ${place?.label ?? state.locationId} · ${NODE_STATUS_LABEL[state.status]}`}
+      title={`${state.id} · ${place?.label ?? state.locationId} · ${steady && state.status === 'unknown' ? '저장 기록에 상태 없음(REPLAY · 정상으로 단정하지 않음)' : NODE_STATUS_LABEL[state.status]}`}
       style={{
         width: DENSE.NODE_W,
         height: DENSE.NODE_H,
@@ -189,7 +189,7 @@ function DenseTcpNode({ data, c, alarm, pulseColor }: { data: TcpNodeData; c: st
         {place && <span className="font-mono text-[13px] text-ink-3">{place.floor}F</span>}
       </span>
       <span className="rounded-full px-2.5 py-[2px] text-[14.5px] font-semibold" style={{ color: state.status === 'ok' ? '#7CE0B2' : c, background: `${c}24` }}>
-        {bypassed && state.status !== 'fail' ? '우회됨' : NODE_STATUS_LABEL[state.status]}
+        {bypassed && state.status !== 'fail' ? '우회됨' : steady && state.status === 'unknown' ? '기록 없음' : NODE_STATUS_LABEL[state.status]}
       </span>
     </div>
   );
@@ -395,10 +395,15 @@ export interface TopologyFlowProps {
    * 연결 관계(links)는 그대로이며, 위치는 층·좌표를 의미하지 않습니다.
    */
   unplaced?: boolean;
+  /**
+   * (10층 /replay) 기본 시점을 항상 1F~10F 전체로 맞춤(읽기 배율 하한 없이). 층 레일로 특정 층을 크게 볼 수 있습니다.
+   * 넘기지 않으면(LIVE·Network REPLAY) 기존 동작 그대로입니다.
+   */
+  fitAll?: boolean;
 }
 
 /** 통신 토폴로지. 노드 위치는 3D와 같은 가상 배치(서/동 × 층)를 따릅니다. */
-export function TopologyFlow({ topology, network, nodes, links, places, pids, flow, selected, onSelect, replay, selectedLink, onSelectLink, unplaced }: TopologyFlowProps) {
+export function TopologyFlow({ topology, network, nodes, links, places, pids, flow, selected, onSelect, replay, selectedLink, onSelectLink, unplaced, fitAll }: TopologyFlowProps) {
   const floors = useMemo(() => (unplaced ? [] : [...new Set(topology.nodes.map((n) => places.get(n.location_id)?.floor ?? 1))].sort((a, b) => b - a)), [topology, places, unplaced]);
   // 10층(층 6개 이상): 작은 카드·좁은 층 간격 · 층 이동 레일 · 읽을 수 있는 기본 배율. 3층은 기존 크기 그대로.
   const dense = !unplaced && floors.length > 5;
@@ -551,7 +556,7 @@ export function TopologyFlow({ topology, network, nodes, links, places, pids, fl
       colorMode="dark"
       fitView
       fitViewOptions={{ padding: 0.06 }}
-      minZoom={0.35}
+      minZoom={dense ? 0.15 : 0.35}
       maxZoom={2.2}
       nodesConnectable={false}
       elementsSelectable
@@ -564,8 +569,8 @@ export function TopologyFlow({ topology, network, nodes, links, places, pids, fl
       <Controls showInteractive={false} position="bottom-right" />
       {dense ? (
         <>
-          <DenseFit signature={`${floors.join(',')}|${nodes.length}`} all={bandBox(floors)} focus={() => { const f = interest(); return f.length ? bandBox(f) : null; }} />
-          <FloorRail floors={floors} info={floorInfo} box={bandBox} />
+          <DenseFit signature={`${floors.join(',')}|${nodes.length}`} all={bandBox(floors)} focus={() => { const f = interest(); return f.length ? bandBox(f) : null; }} fitAll={fitAll} />
+          <FloorRail floors={floors} info={floorInfo} box={bandBox} colsWidth={SPAN + NODE_W} />
         </>
       ) : (
         <AutoFit signature={`${floors.join(',')}|${nodes.length}|${unplaced ? 'u' : 'p'}`} />
@@ -597,7 +602,7 @@ type Box = { x: number; y: number; width: number; height: number };
  * 장애 층(없으면 선택 노드 층, 없으면 건물 가운데)을 가운데에 둡니다. 화면 크기·층 구성이 바뀔 때만 다시 맞추며,
  * 장애가 새로 생겨도 사용자가 옮긴 시점은 건드리지 않습니다.
  */
-function DenseFit({ signature, all, focus }: { signature: string; all: Box; focus: () => Box | null }) {
+function DenseFit({ signature, all, focus, fitAll: fitAllProp }: { signature: string; all: Box; focus: () => Box | null; fitAll?: boolean }) {
   const rf = useReactFlow();
   const w = useStore((s) => s.width);
   const h = useStore((s) => s.height);
@@ -605,9 +610,10 @@ function DenseFit({ signature, all, focus }: { signature: string; all: Box; focu
     if (!w || !h) return;
     const id = window.setTimeout(() => {
       const pad = 1.08;
+      const fitAllFlag = !!fitAllProp;
       const fitAll = Math.min(w / (all.width * pad), h / (all.height * pad));
       const duration = reducedMotion() ? 0 : 450;
-      if (fitAll >= DENSE_MIN_ZOOM) { void rf.fitBounds(all, { padding: 0.04, duration }); return; }
+      if (fitAllFlag || fitAll >= DENSE_MIN_ZOOM) { void rf.fitBounds(all, { padding: fitAllFlag ? 0.02 : 0.04, duration }); return; }
       const zoom = Math.min(Math.max(DENSE_MIN_ZOOM, fitAll), w / (all.width * 1.02), 1.15);
       const f = focus();
       const cy = f ? f.y + f.height / 2 : all.y + all.height / 2;
@@ -619,7 +625,7 @@ function DenseFit({ signature, all, focus }: { signature: string; all: Box; focu
 }
 
 /** (10층) 층 이동 레일: 전체 · 장애 구간 · 층별 확대. 장애(빨강)·의심(주황)·현재 경로(파랑) 표시 */
-function FloorRail({ floors, info, box }: { floors: number[]; info: Map<number, { fail: string[]; warn: string[]; route: boolean }>; box: (fs: number[]) => Box }) {
+function FloorRail({ floors, info, box, colsWidth }: { floors: number[]; info: Map<number, { fail: string[]; warn: string[]; route: boolean }>; box: (fs: number[]) => Box; colsWidth: number }) {
   const rf = useReactFlow();
   // 휴대폰 폭: 왼쪽 위 LIVE 배지·층 띠를 가리지 않도록 오른쪽 위에 가로로 둠
   const narrow = useMediaQuery(NARROW_QUERY);
@@ -630,11 +636,14 @@ function FloorRail({ floors, info, box }: { floors: number[]; info: Map<number, 
     const lo = Math.min(...fs), hi = Math.max(...fs);
     // 선택한 층(들) + 위·아래 한 층까지 보이도록
     const around = floors.filter((f) => f >= lo - 1 && f <= hi + 1);
-    void rf.fitBounds(box(around), { padding: 0.06, duration, maxZoom } as Parameters<typeof rf.fitBounds>[1]);
+    // 층 띠의 왼쪽 층 번호 여백은 빼고 노드 두 열만 맞춰 더 크게 확대(층 번호는 레일·띠에 그대로 보임)
+    const b = box(around);
+    // 왼쪽은 층 레일(약 70px)이 덮으므로 그만큼 여유를 둠
+    void rf.fitBounds({ x: -96, y: b.y, width: colsWidth + 112, height: b.height }, { padding: 0.04, duration, maxZoom } as Parameters<typeof rf.fitBounds>[1]);
   };
-  const btn = 'flex h-8 min-w-[52px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-2 font-mono text-[13px] transition hover:bg-white/[0.08] hover:text-ink';
+  const btn = 'flex h-7 min-w-[52px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-2 font-mono text-[13px] transition hover:bg-white/[0.08] hover:text-ink';
   return (
-    <Panel position={narrow ? 'top-right' : 'top-left'} className={narrow ? '!m-2' : '!m-3'}>
+    <Panel position={narrow ? 'top-right' : 'top-left'} className={narrow ? '!m-2 !mt-12' : '!m-3'}>
       <div className="glass-float flex max-w-[calc(100vw-150px)] flex-row gap-0.5 overflow-x-auto rounded-2xl p-1 text-ink-2 sm:max-w-none sm:flex-col sm:overflow-visible" role="group" aria-label="층 이동" data-testid="nm-floor-rail">
         <button type="button" className={btn} onClick={() => void rf.fitBounds(box(floors), { padding: 0.04, duration })} title="전체 층 보기">전체</button>
         <button
