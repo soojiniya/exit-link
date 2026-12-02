@@ -38,6 +38,11 @@ const SHOT_HOLD_MS = 1600;
 const CINE_INSETS = { left: 370, top: 92, right: 96, bottom: 36 };
 /** 휴대폰 폭(sm 미만)에서는 왼쪽 HUD 를 숨기므로 3D 프레이밍 여백도 줄입니다(PC 값은 그대로). */
 const CINE_INSETS_NARROW = { left: 12, top: 120, right: 64, bottom: 150 };
+/** (10층 전용) 기본 시점 맞춤에서 피할 영역: 왼쪽 상태 카드 열 · 상단 바 · 오른쪽 패널 손잡이 · 하단 여백 */
+const TEN_FIT_INSETS = { left: 300, top: 118, right: 150, bottom: 24 };
+const TEN_FIT_INSETS_NARROW = { left: 44, top: 112, right: 56, bottom: 150 };
+/** REPLAY·CINEMATIC 은 상단 재생 바가 두 줄이라 위쪽 여백을 더 둡니다 */
+const TEN_FIT_INSETS_REPLAY = { left: 300, top: 214, right: 150, bottom: 24 };
 
 /**
  * 자동 연출 샷을 받아, 재생 중에는 최소 SHOT_HOLD_MS 동안 유지한 뒤 다음 샷으로 넘깁니다.
@@ -173,6 +178,16 @@ export default function DigitalTwin() {
   const liveOk = nodes.filter((n) => n.status === 'ok').length;
   const liveOffline = nodes.filter((n) => n.status === 'offline' || n.status === 'unknown').length;
   const lastEvent = timeline[timeline.length - 1];
+  // (10층) 층 선택 버튼에 장애·의심 노드가 있는 층 표시(카메라는 움직이지 않음)
+  const floorAlert = new Map<number, 'fail' | 'warn'>();
+  if (manyFloors && !isReplay) {
+    for (const n of nodes) {
+      const f = building?.building.nodes.find((x) => x.id === n.locationId)?.floor;
+      if (f === undefined) continue;
+      if (n.status === 'fail') floorAlert.set(f, 'fail');
+      else if ((n.status === 'warn' || n.status === 'recovering') && floorAlert.get(f) !== 'fail') floorAlert.set(f, 'warn');
+    }
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col lg:flex-row">
@@ -204,6 +219,7 @@ export default function DigitalTwin() {
                 shot={cameraShot}
                 insets={narrow ? CINE_INSETS_NARROW : CINE_INSETS}
                 onUserCamera={userTookCamera}
+                fitInsets={narrow ? TEN_FIT_INSETS_NARROW : isReplay ? TEN_FIT_INSETS_REPLAY : TEN_FIT_INSETS}
               />
             </Suspense>
           )}
@@ -251,12 +267,12 @@ export default function DigitalTwin() {
                   tone={!scenario ? 'idle' : hz?.fire_locations.length ? 'fail' : hz && (hz.blocked_nodes.length || hz.dangerous_nodes.length) ? 'warn' : 'neutral'}
                   testId="twin-hud-scenario"
                 />
-                <HudTile
+                {!(manyFloors && latestFlow?.previousRoute) && <HudTile
                   label="메시지 경로"
                   value={latestFlow ? latestFlow.route.join(' → ') : '관측된 메시지 없음'}
                   sub={latestFlow?.previousRoute ? <span>전환 전 <s className="text-[#FFA9AC]">{latestFlow.previousRoute.join('→')}</s></span> : latestFlow ? `시도 ${latestFlow.attempt} · LIVE` : 'LIVE TCP'}
                   tone={latestFlow?.previousRoute ? 'warn' : latestFlow ? 'info' : 'idle'}
-                />
+                />}
                 <HudTile
                   label="ACK"
                   value={!latestFlow ? '—' : latestFlow.stage === 'acked' ? '수신' : latestFlow.stage === 'failed' ? '실패' : '대기'}
@@ -269,12 +285,20 @@ export default function DigitalTwin() {
                   sub={liveOk ? `정상 응답 ${liveOk}/${nodes.length}` : liveOffline ? `미실행 ${liveOffline}/${nodes.length} · 정상으로 단정하지 않음` : 'TCP 노드 미관측'}
                   tone={liveFail.length ? 'fail' : liveWarn.length ? 'warn' : liveOk ? 'info' : 'idle'}
                 />
+                {manyFloors && latestFlow?.previousRoute && (
+                  <div className="glass-float headline-enter mt-1 rounded-2xl border-action/40 px-4 py-3 shadow-glow-action" data-testid="twin-route-change">
+                    <div className="font-mono text-[11.5px] font-semibold uppercase tracking-[0.14em] text-action">통신 경로 전환</div>
+                    <div className="mt-1 font-mono text-[12.5px] leading-snug text-[#F2878A] line-through">{latestFlow.previousRoute.join(' → ')}</div>
+                    <div className="mt-0.5 font-mono text-[14px] font-semibold leading-snug text-action">{latestFlow.route.join(' → ')}</div>
+                    <div className="mt-1 text-[11px] text-ink-3">{latestFlow.previousReason === 'retry' ? '같은 메시지 재시도' : '직전 메시지와 다른 경로'} · LIVE</div>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          {/* 우상단: LIVE 경로 전환 배너 */}
-          {!isReplay && latestFlow?.previousRoute && (
+          {/* 우상단: LIVE 경로 전환 배너(10층은 건물을 가리지 않도록 왼쪽 상태 카드 아래에 표시) */}
+          {!isReplay && !manyFloors && latestFlow?.previousRoute && (
             <div className="glass-float headline-enter absolute right-5 top-[84px] z-40 max-w-[360px] rounded-2xl border-action/40 px-4 py-3 shadow-glow-action">
               <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-action">통신 경로 전환</div>
               <div className="mt-1 font-mono text-[13px] text-[#F2878A] line-through">{latestFlow.previousRoute.join(' → ')}</div>
@@ -313,12 +337,16 @@ export default function DigitalTwin() {
               {(['ALL', ...[...floors].reverse()] as FloorSel[]).map((f) => (
                 <button
                   key={String(f)}
-                  title={f === 'ALL' ? '전체 층' : `${f}층`}
+                  title={f === 'ALL' ? '전체 층' : `${f}층${floorAlert.get(f) === 'fail' ? ' · 장애 노드 있음' : floorAlert.get(f) === 'warn' ? ' · 의심 노드 있음' : ''}`}
                   onClick={() => setFloor(f)}
                   aria-pressed={floor === f}
-                  className={cx(manyFloors ? 'h-8 w-11' : 'h-9 w-12', 'rounded-xl font-mono text-[13px] transition', manyFloors && f === 'ALL' && 'col-span-2 w-full', floor === f ? 'bg-gradient-to-b from-[#F4F8FF] to-[#C6D6EC] font-semibold text-[#0A1220] shadow-glow-action' : 'text-ink-2 hover:bg-white/[0.07] hover:text-ink')}
+                  className={cx(manyFloors ? 'relative h-8 w-11' : 'h-9 w-12', 'rounded-xl font-mono text-[13px] transition', manyFloors && f === 'ALL' && 'col-span-2 w-full', floor === f ? 'bg-gradient-to-b from-[#F4F8FF] to-[#C6D6EC] font-semibold text-[#0A1220] shadow-glow-action' : 'text-ink-2 hover:bg-white/[0.07] hover:text-ink')}
+                  data-floor-alert={f !== 'ALL' ? floorAlert.get(f) : undefined}
                 >
                   {f === 'ALL' ? <Layers3 size={15} className="mx-auto" /> : `${f}F`}
+                  {f !== 'ALL' && floorAlert.get(f) && (
+                    <span aria-hidden className="absolute right-1 top-1 h-2 w-2 rounded-full" style={{ background: floorAlert.get(f) === 'fail' ? '#E5484D' : '#E08A3C', boxShadow: `0 0 6px ${floorAlert.get(f) === 'fail' ? '#E5484D' : '#E08A3C'}` }} />
+                  )}
                 </button>
               ))}
             </div>

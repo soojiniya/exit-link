@@ -4,6 +4,7 @@ import { useApp } from '@/store/store';
 import type { MessageFlow } from '@/domain/network';
 import { messageTrace, type TraceRow } from '@/domain/messageTrace';
 import { timeOf } from '@/domain/format';
+import { isTenFloor } from '@/domain/profile';
 import { Empty, SectionLabel, SourceBadge, cx } from '../primitives';
 
 const STAGE: Record<MessageFlow['stage'], [string, string]> = {
@@ -52,6 +53,7 @@ export function FlowList({ flows, selected, onSelect }: { flows: MessageFlow[]; 
 /** 장애 전후 경로 비교 */
 export function RouteCompare({ flow }: { flow: MessageFlow | null }) {
   if (!flow) return null;
+  if (isTenFloor()) return <DenseRouteCompare flow={flow} />;
   if (!flow.previousRoute) {
     return (
       <div className="text-xs text-ink-3">
@@ -74,6 +76,60 @@ export function RouteCompare({ flow }: { flow: MessageFlow | null }) {
       </div>
       <div className="text-[10px] leading-relaxed text-ink-3">
         제외: <span className="font-mono text-[#F2878A]">{removed.join(', ') || '—'}</span> · 추가: <span className="font-mono text-action">{added.join(', ') || '—'}</span> · route_selected 이벤트 기준
+      </div>
+    </div>
+  );
+}
+
+/**
+ * (10층) 장애 전·후 경로 비교: 긴 경로(11홉)도 휴대폰에서 넘치지 않도록 감싸고,
+ * 빠진 노드(빨강)·새로 들어온 노드(파랑)를 굵게 강조합니다.
+ */
+function DenseRouteCompare({ flow }: { flow: MessageFlow }) {
+  const prev = flow.previousRoute;
+  const removed = new Set((prev ?? []).filter((n) => !flow.route.includes(n)));
+  const added = new Set(prev ? flow.route.filter((n) => !prev.includes(n)) : []);
+  const Tokens = ({ route, mark, tone }: { route: string[]; mark: Set<string>; tone: 'prev' | 'cur' }) => (
+    <div className="mt-1 flex flex-wrap items-center gap-x-1 gap-y-1 font-mono text-[15px] leading-none">
+      {route.map((n, i) => (
+        <span key={`${n}${i}`} className="flex items-center gap-1">
+          <span
+            className={cx(
+              'rounded-md px-1.5 py-1',
+              mark.has(n)
+                ? tone === 'prev' ? 'bg-fail/25 font-semibold text-[#FF9EA1] ring-1 ring-fail/60' : 'bg-action/20 font-semibold text-[#DDF1FF] ring-1 ring-action/70'
+                : tone === 'prev' ? 'text-ink-3 line-through decoration-fail/60' : 'text-action',
+            )}
+          >
+            {n}
+          </span>
+          {i < route.length - 1 && <span className={tone === 'prev' ? 'text-ink-3' : 'text-action/70'}>→</span>}
+        </span>
+      ))}
+    </div>
+  );
+  if (!prev) {
+    return (
+      <div className="rounded-lg border border-action/40 bg-action/5 px-3 py-2" data-testid="route-compare-10f">
+        <div className="text-[12px] text-action">현재 경로 · 이전 메시지와 같은 경로이거나 비교할 이전 메시지 없음</div>
+        <Tokens route={flow.route} mark={added} tone="cur" />
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-center" data-testid="route-compare-10f">
+      {/* 휴대폰 폭에서는 전환 전 경로 상자를 숨기고(아래 빠진·새 노드 줄로 비교) 토폴로지 높이를 확보 */}
+      <div className="hidden min-w-0 rounded-lg border border-fail/35 bg-fail/[0.06] px-3 py-2 sm:block">
+        <div className="text-[12px] font-medium text-[#F2878A]">{flow.previousReason === 'retry' ? '이전 시도' : '장애 전(직전 메시지)'}</div>
+        <Tokens route={prev} mark={removed} tone="prev" />
+      </div>
+      <ArrowRight size={18} className="mx-auto hidden rotate-90 text-ink-3 sm:block md:rotate-0" />
+      <div className="min-w-0 rounded-lg border border-action/50 bg-action/[0.07] px-3 py-2">
+        <div className="text-[12px] font-medium text-action">현재 경로</div>
+        <Tokens route={flow.route} mark={added} tone="cur" />
+      </div>
+      <div className="text-[12px] leading-relaxed text-ink-3 md:col-span-3">
+        빠진 노드 <span className="font-mono font-semibold text-[#FF9EA1]">{[...removed].join(', ') || '—'}</span> · 새로 지난 노드 <span className="font-mono font-semibold text-action">{[...added].join(', ') || '—'}</span> · route_selected 이벤트 기준
       </div>
     </div>
   );

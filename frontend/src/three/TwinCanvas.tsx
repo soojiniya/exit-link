@@ -13,6 +13,7 @@ import { EvacRouteLayer } from './EvacRouteLayer';
 import { NetworkLayer } from './NetworkLayer';
 import { ReplayNetworkLayer, type TwinReplayOverlay } from './ReplayNetworkLayer';
 import { GeoCtx, makeGeo, placePoint, prefersReducedMotion, viewApi, type FrameOptions } from './sceneContext';
+import { FloorMarkers } from './FloorMarkers';
 import { PLATE_D, PLATE_W } from '@/domain/layout';
 import type { ShotStyle } from '@/ui/replay/cinematicDirector';
 
@@ -46,6 +47,11 @@ export interface TwinCanvasProps {
   insets?: FrameOptions['insets'];
   /** 사용자가 직접 카메라를 조작(드래그 회전·이동)하면 호출 — 자동 연출이 우선권을 넘깁니다. */
   onUserCamera?: () => void;
+  /**
+   * (10층 전용) 기본 시점 맞춤에서 피할 화면 가장자리 UI 영역(px). 층이 많은 건물에서만 쓰며,
+   * 3층은 넘겨도 무시하고 기존 맞춤 그대로입니다.
+   */
+  fitInsets?: FrameOptions['insets'];
 }
 
 /** 샷 종류별 구도: 아이소 기준 회전·높이·여유·확대 상한 */
@@ -70,17 +76,66 @@ const ALL_GAP = 6.2;
 const allTargetY = (floorCount: number) => ((floorCount - 1) * ALL_GAP) / 2;
 const allFitHeight = (floorCount: number) => 44 + Math.max(0, floorCount - 3) * ALL_GAP * 0.86;
 
-function CameraRig({ floor, floorCount = 3, wheelZoom = true, onUserCamera }: { floor: FloorSel; floorCount?: number; wheelZoom?: boolean; onUserCamera?: () => void }) {
+type CamGoal = { zoom: number; target: THREE.Vector3; pos: THREE.Vector3; rate?: number };
+
+/** 점들을 화면(가장자리 UI 영역 제외) 가운데에 맞추는 카메라 목표. viewApi.frame 과 같은 계산입니다. */
+function solveFrame(points: [number, number, number][], o: FrameOptions, size: { width: number; height: number }, maxZoom: number, topCap = 0.2): CamGoal | null {
+  if (!points.length) return null;
+  const sph = new THREE.Spherical().setFromVector3(ISO_DIR);
+  sph.theta += o.azimuth ?? 0;
+  sph.phi = THREE.MathUtils.clamp(sph.phi + (o.elevation ?? 0), 0.3, 1.25);
+  const dir = new THREE.Vector3().setFromSpherical(sph).normalize();
+  const xAxis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
+  const yAxis = new THREE.Vector3().crossVectors(dir, xAxis).normalize();
+  const pts = points.map((p) => new THREE.Vector3(...p));
+  const c0 = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of pts) {
+    const d = p.clone().sub(c0);
+    const px = d.dot(xAxis);
+    const py = d.dot(yAxis);
+    x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+  }
+  const center = c0.clone().addScaledVector(xAxis, (x0 + x1) / 2).addScaledVector(yAxis, (y0 + y1) / 2);
+  const pad = o.padding ?? 2;
+  const ins = o.insets ?? { left: 0, top: 0, right: 0, bottom: 0 };
+  // 작은 화면에서도 맞춤 영역이 너무 좁아지지 않도록 가장자리 여백을 화면 크기의 일부로 제한
+  const l = Math.min(ins.left, size.width * 0.3), r = Math.min(ins.right, size.width * 0.15);
+  const t = Math.min(ins.top, size.height * topCap), b = Math.min(ins.bottom, size.height * 0.15);
+  const freeW = Math.max(120, size.width - l - r);
+  const freeH = Math.max(120, size.height - t - b);
+  const zoom = THREE.MathUtils.clamp(Math.min(freeW / (x1 - x0 + pad * 2), freeH / (y1 - y0 + pad * 2)), 6, maxZoom);
+  // 맞춤 영역 가운데가 화면 가운데에서 벗어난 만큼 시선 중심을 옮김(화면 오른쪽 = +x, 화면 아래 = −y)
+  const target = center.clone().addScaledVector(xAxis, -((l - r) / 2) / zoom).addScaledVector(yAxis, ((t - b) / 2) / zoom);
+  return { zoom, target, pos: target.clone().addScaledVector(dir, 90), rate: o.rate };
+}
+
+function CameraRig({ floor, floorCount = 3, wheelZoom = true, onUserCamera, fitPoints, fitInsets }: {
+  floor: FloorSel; floorCount?: number; wheelZoom?: boolean; onUserCamera?: () => void;
+  /** (10층 전용) 기본 시점에 맞출 점들(보이는 층 판의 모서리) */
+  fitPoints?: [number, number, number][];
+  fitInsets?: FrameOptions['insets'];
+}) {
   const { camera, size } = useThree();
   const controls = useRef<OrbitControlsImpl>(null);
   const targetY = floor === 'ALL' ? allTargetY(floorCount) : 0;
-  const fitZoom = useMemo(
-    () => (floor === 'ALL' ? Math.min(size.width / 50, size.height / allFitHeight(floorCount)) : Math.min(size.width / 44, size.height / 31)),
-    [floor, floorCount, size.width, size.height],
+  // 10층: 보이는 층(전체 또는 선택 층)을 가장자리 UI 를 피한 영역 가운데에 크게 맞춤. 3층은 기존 계산 그대로.
+  const insetKey = fitInsets ? `${fitInsets.left},${fitInsets.top},${fitInsets.right},${fitInsets.bottom}` : '';
+  const denseGoal = useMemo(
+    () => (fitPoints?.length ? solveFrame(fitPoints, { padding: floor === 'ALL' ? 1.4 : 1.1, insets: fitInsets }, size, 120, 0.36) : null),
+    [fitPoints, insetKey, size.width, size.height], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const goal = useRef<{ zoom: number; target: THREE.Vector3; pos: THREE.Vector3; rate?: number } | null>(null);
+  const fitZoom = useMemo(
+    () => (denseGoal ? denseGoal.zoom : floor === 'ALL' ? Math.min(size.width / 50, size.height / allFitHeight(floorCount)) : Math.min(size.width / 44, size.height / 31)),
+    [denseGoal, floor, floorCount, size.width, size.height],
+  );
+  const goal = useRef<CamGoal | null>(null);
 
   const reset = () => {
+    if (denseGoal) {
+      goal.current = { zoom: denseGoal.zoom, target: denseGoal.target.clone(), pos: denseGoal.pos.clone() };
+      return;
+    }
     const target = new THREE.Vector3(0, targetY, 0);
     goal.current = { zoom: fitZoom, target, pos: target.clone().add(ISO_DIR.clone().multiplyScalar(90)) };
   };
@@ -101,38 +156,13 @@ function CameraRig({ floor, floorCount = 3, wheelZoom = true, onUserCamera }: { 
     };
     // 점들을 한 화면에: 아이소 방향을 조금 돌리고(azimuth)·낮춘(elevation) 시선에서, UI 가 덮지 않는 영역 가운데에 맞춥니다.
     viewApi.frame = (points, o = {}) => {
-      if (!points.length) return;
-      const sph = new THREE.Spherical().setFromVector3(ISO_DIR);
-      sph.theta += o.azimuth ?? 0;
-      sph.phi = THREE.MathUtils.clamp(sph.phi + (o.elevation ?? 0), 0.3, 1.25);
-      const dir = new THREE.Vector3().setFromSpherical(sph).normalize();
-      const xAxis = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), dir).normalize();
-      const yAxis = new THREE.Vector3().crossVectors(dir, xAxis).normalize();
-      const pts = points.map((p) => new THREE.Vector3(...p));
-      const c0 = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-      for (const p of pts) {
-        const d = p.clone().sub(c0);
-        const px = d.dot(xAxis);
-        const py = d.dot(yAxis);
-        x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
-      }
-      const center = c0.clone().addScaledVector(xAxis, (x0 + x1) / 2).addScaledVector(yAxis, (y0 + y1) / 2);
-      const pad = o.padding ?? 2;
-      const ins = o.insets ?? { left: 0, top: 0, right: 0, bottom: 0 };
-      // 작은 화면에서도 맞춤 영역이 너무 좁아지지 않도록 가장자리 여백을 화면 크기의 일부로 제한
-      const l = Math.min(ins.left, size.width * 0.3), r = Math.min(ins.right, size.width * 0.15);
-      const t = Math.min(ins.top, size.height * 0.2), b = Math.min(ins.bottom, size.height * 0.15);
-      const freeW = Math.max(120, size.width - l - r);
-      const freeH = Math.max(120, size.height - t - b);
-      const zoom = THREE.MathUtils.clamp(Math.min(freeW / (x1 - x0 + pad * 2), freeH / (y1 - y0 + pad * 2)), 6, Math.min(120, fitZoom * (o.maxZoomMul ?? 2)));
-      // 맞춤 영역 가운데가 화면 가운데에서 벗어난 만큼 시선 중심을 옮김(화면 오른쪽 = +x, 화면 아래 = −y)
-      const target = center.clone().addScaledVector(xAxis, -((l - r) / 2) / zoom).addScaledVector(yAxis, ((t - b) / 2) / zoom);
-      goal.current = { zoom, target, pos: target.clone().addScaledVector(dir, 90), rate: o.rate };
+      const g = solveFrame(points, o, size, Math.min(120, fitZoom * (o.maxZoomMul ?? 2)));
+      if (g) goal.current = g;
     };
   });
   // 층 전환·크기 변경 시 아이소 시점으로 부드럽게 이동
-  useEffect(reset, [targetY, fitZoom]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (장애·경로 변화는 카메라를 건드리지 않습니다. 사용자가 옮긴 시점은 층·화면 크기를 바꿀 때까지 유지)
+  useEffect(reset, [targetY, fitZoom, denseGoal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useFrame((_, dt) => {
     const g = goal.current;
@@ -170,7 +200,8 @@ function CameraRig({ floor, floorCount = 3, wheelZoom = true, onUserCamera }: { 
 }
 
 function Scene(p: TwinCanvasProps) {
-  const geo = useMemo(() => makeGeo(p.floor), [p.floor]);
+  const floorCount = p.building.building.floors.length;
+  const geo = useMemo(() => makeGeo(p.floor, floorCount), [p.floor, floorCount]);
   const places = useMemo(() => new Map<string, Place>(p.building.building.nodes.map((n) => [n.id, n])), [p.building]);
   const blockedExits = useMemo(() => new Set(p.hazards?.blocked_nodes ?? []), [p.hazards]);
   const floors = p.building.building.floors;
@@ -252,6 +283,7 @@ function Scene(p: TwinCanvasProps) {
             </group>
           );
         })}
+        {geo.dense && <FloorMarkers floors={floors} nodes={p.nodes} topology={nodeLocations ?? null} places={places} />}
         {p.layers.hazards && p.hazards && <HazardLayer hazards={p.hazards} places={places} />}
         {p.layers.evac && <EvacRouteLayer plans={p.plans} places={places} highlight={p.highlightStart} />}
         {p.layers.network && p.replay && <ReplayNetworkLayer overlay={p.replay} places={places} cinematic={!!p.cinematic} />}
@@ -312,7 +344,20 @@ function ShadowOnDemand({ version }: { version: string }) {
   return null;
 }
 
+/** (10층 전용) 기본 시점 맞춤 점: 전체 보기는 건물 전체, 단면 보기는 선택 층 판(노드 태그 높이 포함) */
+function useFitPoints(floor: FloorSel, floors: number[]): [number, number, number][] | undefined {
+  return useMemo(() => {
+    if (floors.length <= 5) return undefined;
+    const geo = makeGeo(floor, floors.length);
+    const [lo, hi] = floor === 'ALL' ? [-0.4, geo.yOf(Math.max(...floors)) + geo.wallH + geo.nodeLift * 0.7] : [-0.4, geo.nodeLift + 0.9];
+    const pts: [number, number, number][] = [];
+    for (const y of [lo, hi]) for (const x of [-PLATE_W / 2, PLATE_W / 2]) for (const z of [-PLATE_D / 2, PLATE_D / 2]) pts.push([x, y, z]);
+    return pts;
+  }, [floor, floors]);
+}
+
 export function TwinCanvas(p: TwinCanvasProps) {
+  const fitPoints = useFitPoints(p.floor, p.building.building.floors);
   return (
     <Canvas
       shadows
@@ -322,7 +367,7 @@ export function TwinCanvas(p: TwinCanvasProps) {
       style={{ background: 'transparent' }}
     >
       <OrthographicCamera makeDefault position={ISO_DIR.clone().multiplyScalar(90).toArray()} zoom={18} near={-200} far={400} />
-      <CameraRig floor={p.floor} floorCount={p.building.building.floors.length} wheelZoom={p.wheelZoom ?? true} onUserCamera={p.onUserCamera} />
+      <CameraRig floor={p.floor} floorCount={p.building.building.floors.length} wheelZoom={p.wheelZoom ?? true} onUserCamera={p.onUserCamera} fitPoints={fitPoints} fitInsets={fitPoints ? p.fitInsets : undefined} />
       <Scene {...p} />
     </Canvas>
   );

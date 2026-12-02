@@ -10,11 +10,24 @@ export interface SceneGeo {
   emphasis: (floor: number) => number;
   wallH: number;
   nodeLift: number;
+  /**
+   * 층이 많은 건물(10층) 전용 표시 규칙. 3층은 false 로 기존 동작 그대로입니다.
+   * - 전체 보기: 층 간격을 줄이고(allGap) 중요한 노드만 상세 태그
+   * - 단면 보기: 선택 층과 바로 아래·위 층만 표시(visible), 나머지 층의 노드·링크는 그리지 않음
+   */
+  dense: boolean;
+  /** 이 층의 노드·링크·경로를 그릴지(dense 단면 보기에서만 일부 층이 false) */
+  visible: (floor: number) => boolean;
 }
 
-export function makeGeo(sel: FloorSel): SceneGeo {
+/** 전체 보기(ALL) 층 간격: 3층은 기존 6.2, 층이 많으면(10층) 줄여서 건물이 화면에 더 크게 들어오도록 */
+export const allGap = (floorCount: number) => (floorCount > 5 ? 4.3 : 6.2);
+
+export function makeGeo(sel: FloorSel, floorCount = 3): SceneGeo {
+  const dense = floorCount > 5;
   if (sel === 'ALL') {
-    return { sel, yOf: (f) => (f - 1) * 6.2, emphasis: () => 1, wallH: 1.15, nodeLift: 2.2 };
+    const gap = allGap(floorCount);
+    return { sel, yOf: (f) => (f - 1) * gap, emphasis: () => 1, wallH: 1.15, nodeLift: dense ? 1.85 : 2.2, dense, visible: () => true };
   }
   return {
     sel,
@@ -22,6 +35,8 @@ export function makeGeo(sel: FloorSel): SceneGeo {
     emphasis: (f) => (f === sel ? 1 : 0.35),
     wallH: 2.4,
     nodeLift: 3.15,
+    dense,
+    visible: (f) => !dense || Math.abs(f - sel) <= 1,
   };
 }
 
