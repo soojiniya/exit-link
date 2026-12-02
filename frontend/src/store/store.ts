@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { BuildingView, WsExperimentView, WsFaultObserved, WsNetworkView, WsScenarioSnapshot } from '@contracts';
 import type { ConnStatus, Delivery, ExperimentMark, FloorSel, LabRecord, Selection, Snapshot, StreamEvent, TimelineItem } from './types';
 import { toTimeline } from './timeline';
+import { isTenFloor } from '@/domain/profile';
 
 const MAX_NET_EVENTS = 800;
 const MAX_TIMELINE = 400;
@@ -113,7 +114,8 @@ export const useApp = create<AppState>((set) => ({
   labLog: [],
   expMarks: [],
   activeScenarioId: null,
-  floor: 2,
+  // 10층 프로필은 건물 전체(ALL)에서 시작합니다(3층은 기존처럼 2층).
+  floor: isTenFloor() ? 'ALL' : 2,
   selection: null,
   hasToken: false,
   controlOpen: false,

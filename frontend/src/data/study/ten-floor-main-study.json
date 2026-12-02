@@ -1,0 +1,2752 @@
+{
+ "schema": "exit-link-ten-floor-study-web-v1",
+ "study": "ten_floor_main_study",
+ "profile": "10f",
+ "label": "10층 본 실험(사전등록) · 기본 비교 320셀 + 재시작 보완 비교 80셀",
+ "provenance": {
+  "source_dir": "data/measured/ten-floor/main-20261201",
+  "code_commit": "1bf46970d7fe0c2d8b75d0b73724ac1ddb9f27fc",
+  "files": {
+   "basic_analysis": {
+    "file": "basic-analysis.json",
+    "sha256": "bb78fa9d47d20bd137eba6d54e5e1777676040d38760e08004624e699a895507"
+   },
+   "basic_report": {
+    "file": "basic-report.json",
+    "sha256": "b3169beee44095349982804ded0d8902e83a65df11daafc168b18cfb1377ef01"
+   },
+   "supplementary_analysis": {
+    "file": "supplementary-analysis.json",
+    "sha256": "ecb535dfaea21e2a6c996118893657a295a85bc71a73ad57b846b2a7ac975cb7"
+   },
+   "supplementary_report": {
+    "file": "supplementary-report.json",
+    "sha256": "449cc4170f17c8a1ac394674248677b7d475d9da3e53608a6f6545405224368a"
+   },
+   "compare_wait": {
+    "file": "compare-wait.json",
+    "sha256": "f8ddc7a9ab15139c02433b1145e518cc167402f57bd4e8304ca224bf8ef599e9"
+   }
+  },
+  "plans": {
+   "basic": {
+    "file": "basic/plan.json",
+    "sha256": "8e3435ab0c67e85e124d22957798610aea9b2414c579e5c1938a5bfdc87bcbdd"
+   },
+   "supplementary": {
+    "file": "supplementary/plan.json",
+    "sha256": "64a8708ec5a9a85e4f8f1eb786535b6d63ff927b4995069a7c4a3dbda0877cbe"
+   }
+  }
+ },
+ "plans": {
+  "basic": {
+   "purpose": "ten_floor_main_study",
+   "stage": "main",
+   "run_id": "01ec44ed-511d-49e2-8880-7abdfa687595",
+   "registered_design": "basic",
+   "status": "completed",
+   "cells_planned": 320,
+   "cells_completed": 320,
+   "aborted": [],
+   "resumes": [],
+   "repetitions": 20,
+   "seed": 20261202,
+   "schedule_sha256": "f7db290f75eecf955396a03c0ab0ad1a7e4772752e96bae063cfcf3da90e0c7d",
+   "registered_schedule_sha256": "f7db290f75eecf955396a03c0ab0ad1a7e4772752e96bae063cfcf3da90e0c7d",
+   "settings_sha256": "aa0fd345bc390563a80e35c21fde0761391b686194cd881cd7a80b1da55a8ca9",
+   "preregistration": "ten-floor-main-study-design.md",
+   "preregistration_sha256": "96424e40c1767820b9200350f2bc5368ac0878d3fe8e68dac7e347ff5ee5d6bb",
+   "noncomparable_cells": [],
+   "settings": {
+    "source": "N1",
+    "destination": "N20",
+    "initial_route": [
+     "N1",
+     "N2",
+     "N4",
+     "N6",
+     "N8",
+     "N10",
+     "N12",
+     "N14",
+     "N16",
+     "N18",
+     "N20"
+    ],
+    "ttl": 48,
+    "max_retries": 3,
+    "max_attempts": 4,
+    "client_timeout_seconds": 7.5,
+    "observation_window_seconds": 9,
+    "connect_timeout_seconds": 0.3,
+    "node_hop_timeout_seconds": 1.5,
+    "relay_delay_seconds": 0.0,
+    "send_offsets_seconds": [
+     0.05,
+     0.8,
+     2.5
+    ],
+    "secondary_fault_or_restart_seconds": 1,
+    "faults": {
+     "single_failure": [
+      "N10"
+     ],
+     "sequential_failures": [
+      "N10",
+      "N12"
+     ],
+     "restart": [
+      "N10"
+     ],
+     "no_route": [
+      "N9",
+      "N10"
+     ]
+    },
+    "deadline_seconds": 6.0,
+    "wait_mode": "baseline",
+    "equal_pause_seconds": 0.5,
+    "heartbeat": {
+     "fixed_retry": "disabled",
+     "exit_link": "enabled_persistent_streams",
+     "interval_seconds": 0.1,
+     "timeout_seconds": 0.15,
+     "failure_threshold": 2,
+     "recovery_threshold": 2,
+     "state_ttl_seconds": 6
+    },
+    "inflight_hold": {
+     "node": "N8",
+     "seconds": 0.3,
+     "mode": "first_transmission"
+    }
+   }
+  },
+  "supplementary": {
+   "purpose": "ten_floor_main_study",
+   "stage": "main",
+   "run_id": "fc14e228-5353-4cc7-b1ec-6cb3e4d9e010",
+   "registered_design": "supplementary_equal_pause",
+   "status": "completed",
+   "cells_planned": 80,
+   "cells_completed": 80,
+   "aborted": [],
+   "resumes": [],
+   "repetitions": 20,
+   "seed": 20261203,
+   "schedule_sha256": "b89785c7a97297c621957dd2b44c3fe62af2a4593ca9c9665af0a09c4ef3bac1",
+   "registered_schedule_sha256": "b89785c7a97297c621957dd2b44c3fe62af2a4593ca9c9665af0a09c4ef3bac1",
+   "settings_sha256": "be44a7756169799c08f3abd04c1aa2a1ffee075b8c819dd6ca3ff5843b898be1",
+   "preregistration": "ten-floor-main-study-design.md",
+   "preregistration_sha256": "96424e40c1767820b9200350f2bc5368ac0878d3fe8e68dac7e347ff5ee5d6bb",
+   "noncomparable_cells": [],
+   "settings": {
+    "source": "N1",
+    "destination": "N20",
+    "initial_route": [
+     "N1",
+     "N2",
+     "N4",
+     "N6",
+     "N8",
+     "N10",
+     "N12",
+     "N14",
+     "N16",
+     "N18",
+     "N20"
+    ],
+    "ttl": 48,
+    "max_retries": 3,
+    "max_attempts": 4,
+    "client_timeout_seconds": 7.5,
+    "observation_window_seconds": 9,
+    "connect_timeout_seconds": 0.3,
+    "node_hop_timeout_seconds": 1.5,
+    "relay_delay_seconds": 0.0,
+    "send_offsets_seconds": [
+     0.05,
+     0.8,
+     2.5
+    ],
+    "secondary_fault_or_restart_seconds": 1,
+    "faults": {
+     "single_failure": [
+      "N10"
+     ],
+     "sequential_failures": [
+      "N10",
+      "N12"
+     ],
+     "restart": [
+      "N10"
+     ],
+     "no_route": [
+      "N9",
+      "N10"
+     ]
+    },
+    "deadline_seconds": 6.0,
+    "wait_mode": "equal_pause",
+    "equal_pause_seconds": 0.5,
+    "heartbeat": {
+     "fixed_retry": "disabled",
+     "exit_link": "enabled_persistent_streams",
+     "interval_seconds": 0.1,
+     "timeout_seconds": 0.15,
+     "failure_threshold": 2,
+     "recovery_threshold": 2,
+     "state_ttl_seconds": 6
+    },
+    "inflight_hold": {
+     "node": "N8",
+     "seconds": 0.3,
+     "mode": "first_transmission"
+    }
+   }
+  }
+ },
+ "basic_analysis": {
+  "stage": "main",
+  "design": "basic",
+  "run_id": "01ec44ed-511d-49e2-8880-7abdfa687595",
+  "schedule_sha256": "f7db290f75eecf955396a03c0ab0ad1a7e4772752e96bae063cfcf3da90e0c7d",
+  "cells_planned": 320,
+  "cells_completed": 320,
+  "messages_completed": 960,
+  "aborted": [],
+  "analysis": {
+   "unit": "paired repetition block",
+   "bootstrap": 10000,
+   "seed": 20261204,
+   "ci": "95% percentile block bootstrap",
+   "test": "exact two-sided sign test, Holm across strata"
+  },
+  "strata": {
+   "normal/none": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.0,
+      "difference_ci95": [
+       0.0,
+       0.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 0,
+       "positive": 0,
+       "p_value": 1.0,
+       "holm_p_value": 1.0
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.0,
+      "difference_ci95": [
+       0.0,
+       0.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 0,
+       "positive": 0,
+       "p_value": 1.0,
+       "holm_p_value": 1.0
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 9.5305,
+       "p90": 48.2907,
+       "max": 64.0444
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 14.284,
+       "p90": 52.0456,
+       "max": 67.8502
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 0,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 9.5381,
+       "p90": 15.2787,
+       "max": 34.4861
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 13.5529,
+       "p90": 20.8824,
+       "max": 38.4642
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 0,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 0.0
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 0.0
+     }
+    }
+   },
+   "single_failure/before_send": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 1.0,
+      "difference_ci95": [
+       1.0,
+       1.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "1.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 1.0,
+      "difference_ci95": [
+       1.0,
+       1.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "1.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "ack_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 180,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 10.8228,
+       "p90": 331.2929,
+       "max": 343.9601
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 16.7519,
+       "p90": 335.1759,
+       "max": 352.5063
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 20,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 1.0
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 1.0
+     }
+    }
+   },
+   "single_failure/inflight": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 1.0,
+      "difference_ci95": [
+       1.0,
+       1.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "1.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 1.0,
+      "difference_ci95": [
+       1.0,
+       1.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "1.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "ack_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 180,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 13.0354,
+       "p90": 638.594,
+       "max": 650.707
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 18.1309,
+       "p90": 643.1097,
+       "max": 655.9693
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 20,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 1.0
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 1.0
+     }
+    }
+   },
+   "sequential_failures/before_send": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 1.0,
+      "difference_ci95": [
+       1.0,
+       1.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "1.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 1.0,
+      "difference_ci95": [
+       1.0,
+       1.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "1.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "ack_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 180,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 8.809,
+       "p90": 329.3326,
+       "max": 351.5161
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 13.0824,
+       "p90": 334.5017,
+       "max": 355.2602
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 19,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 1.0
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 1.0
+     }
+    }
+   },
+   "sequential_failures/inflight": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 1.0,
+      "difference_ci95": [
+       1.0,
+       1.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "1.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 1.0,
+      "difference_ci95": [
+       1.0,
+       1.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "1.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "ack_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 180,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 12.564,
+       "p90": 640.4455,
+       "max": 675.7362
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 17.5894,
+       "p90": 645.1392,
+       "max": 680.4134
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 20,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 1.0
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 1.0
+     }
+    }
+   },
+   "no_route/before_send": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.0,
+      "difference_ci95": [
+       0.0,
+       0.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 0,
+       "positive": 0,
+       "p_value": 1.0,
+       "holm_p_value": 1.0
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       },
+       "exit_link": {
+        "successes": 0,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.0,
+        "rate_ci95": [
+         0.0,
+         0.0
+        ],
+        "worst_case_rate": 0.0,
+        "best_case_rate": 0.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.0,
+      "difference_ci95": [
+       0.0,
+       0.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 0,
+       "positive": 0,
+       "p_value": 1.0,
+       "holm_p_value": 1.0
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "ack_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 180,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "ack_ms": {
+       "n": 0,
+       "p50": null,
+       "p90": null,
+       "max": null
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 0,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 0.0
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 0.0
+     }
+    }
+   },
+   "restart/before_send": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 40,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.6667,
+        "rate_ci95": [
+         0.6667,
+         0.6667
+        ],
+        "worst_case_rate": 0.6667,
+        "best_case_rate": 0.6667
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.3333,
+      "difference_ci95": [
+       0.3333,
+       0.3333
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.3333": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 40,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.6667,
+        "rate_ci95": [
+         0.6667,
+         0.6667
+        ],
+        "worst_case_rate": 0.6667,
+        "best_case_rate": 0.6667
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.3333,
+      "difference_ci95": [
+       0.3333,
+       0.3333
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.3333": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 40,
+       "p50": 9.201,
+       "p90": 995.0259,
+       "max": 1010.5226
+      },
+      "ack_ms": {
+       "n": 40,
+       "p50": 13.6676,
+       "p90": 999.1811,
+       "max": 1014.4992
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 120,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 12.003,
+       "p90": 330.1539,
+       "max": 634.0435
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 16.4554,
+       "p90": 335.0478,
+       "max": 637.7648
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 20,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 0.3333
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 0.3333
+     }
+    }
+   },
+   "restart/inflight": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 40,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.6667,
+        "rate_ci95": [
+         0.6667,
+         0.6667
+        ],
+        "worst_case_rate": 0.6667,
+        "best_case_rate": 0.6667
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.3333,
+      "difference_ci95": [
+       0.3333,
+       0.3333
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.3333": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 40,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 0.6667,
+        "rate_ci95": [
+         0.6667,
+         0.6667
+        ],
+        "worst_case_rate": 0.6667,
+        "best_case_rate": 0.6667
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.3333,
+      "difference_ci95": [
+       0.3333,
+       0.3333
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.3333": 20
+      },
+      "sign_test": {
+       "n_nonzero": 20,
+       "positive": 20,
+       "p_value": 1.9073486328125e-06,
+       "holm_p_value": 1.5e-05
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 40,
+       "p50": 9.0476,
+       "p90": 981.1109,
+       "max": 1007.6003
+      },
+      "ack_ms": {
+       "n": 40,
+       "p50": 13.064,
+       "p90": 985.8085,
+       "max": 1011.8278
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 120,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 14.4014,
+       "p90": 636.8289,
+       "max": 660.7084
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 18.5622,
+       "p90": 643.0959,
+       "max": 678.1837
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 20,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 0.3333
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 0.3333
+     }
+    }
+   }
+  }
+ },
+ "basic_report": {
+  "stage": "main",
+  "run_id": "01ec44ed-511d-49e2-8880-7abdfa687595",
+  "aborted": [],
+  "variant": "basic",
+  "design": "Basic comparison: 8 strata, Fixed+Retry vs EXIT-LINK, baseline retry waiting",
+  "strata": 8,
+  "repetitions": 20,
+  "cells_planned": 320,
+  "cells_run": 320,
+  "messages": 960,
+  "rows": [
+   {
+    "condition": "no_route",
+    "fault_timing": "before_send",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 0,
+    "delivered": 0,
+    "outcomes": {
+     "not_delivered": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "not_delivered": 60
+    },
+    "success_latency_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "first_message_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "attempts_mean": 0.33,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 2.9418,
+    "time_wait_before": [
+     956,
+     1398
+    ],
+    "time_wait_after": [
+     867,
+     1346
+    ]
+   },
+   {
+    "condition": "no_route",
+    "fault_timing": "before_send",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 0,
+    "delivered": 0,
+    "outcomes": {
+     "not_delivered": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "not_delivered": 60
+    },
+    "success_latency_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "first_message_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "attempts_mean": 4.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.7795,
+    "time_wait_before": [
+     1009,
+     1399
+    ],
+    "time_wait_after": [
+     956,
+     1325
+    ]
+   },
+   {
+    "condition": "normal",
+    "fault_timing": "none",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 13.5529,
+     "p90": 20.8824,
+     "max": 38.4642
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 14.5179,
+     "p90": 20.9114,
+     "max": 38.4642
+    },
+    "attempts_mean": 1.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 3.1483,
+    "time_wait_before": [
+     929,
+     1392
+    ],
+    "time_wait_after": [
+     1014,
+     1420
+    ]
+   },
+   {
+    "condition": "normal",
+    "fault_timing": "none",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 14.284,
+     "p90": 52.0456,
+     "max": 67.8502
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 51.4163,
+     "p90": 56.2878,
+     "max": 67.8502
+    },
+    "attempts_mean": 1.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.7106,
+    "time_wait_before": [
+     914,
+     1420
+    ],
+    "time_wait_after": [
+     929,
+     1397
+    ]
+   },
+   {
+    "condition": "restart",
+    "fault_timing": "before_send",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 16.4554,
+     "p90": 335.0478,
+     "max": 637.7648
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 329.9804,
+     "p90": 339.4285,
+     "max": 637.7648
+    },
+    "attempts_mean": 1.33,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 5.4149,
+    "time_wait_before": [
+     637,
+     1400
+    ],
+    "time_wait_after": [
+     1009,
+     1463
+    ]
+   },
+   {
+    "condition": "restart",
+    "fault_timing": "before_send",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 40,
+    "delivered": 40,
+    "outcomes": {
+     "not_delivered": 20,
+     "success_fresh_ack": 40
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "not_delivered": 20,
+     "success_fresh_ack": 40
+    },
+    "success_latency_ms": {
+     "n": 40,
+     "p50": 13.6676,
+     "p90": 999.1811,
+     "max": 1014.4992
+    },
+    "first_message_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "attempts_mean": 3.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.8065,
+    "time_wait_before": [
+     501,
+     1463
+    ],
+    "time_wait_after": [
+     637,
+     1308
+    ]
+   },
+   {
+    "condition": "restart",
+    "fault_timing": "inflight",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 18.5622,
+     "p90": 643.0959,
+     "max": 678.1837
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 634.1031,
+     "p90": 662.6144,
+     "max": 678.1837
+    },
+    "attempts_mean": 1.33,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 4.4044,
+    "time_wait_before": [
+     939,
+     1351
+    ],
+    "time_wait_after": [
+     994,
+     1401
+    ]
+   },
+   {
+    "condition": "restart",
+    "fault_timing": "inflight",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 40,
+    "delivered": 40,
+    "outcomes": {
+     "not_delivered": 20,
+     "success_fresh_ack": 40
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "not_delivered": 20,
+     "success_fresh_ack": 40
+    },
+    "success_latency_ms": {
+     "n": 40,
+     "p50": 13.064,
+     "p90": 985.8085,
+     "max": 1011.8278
+    },
+    "first_message_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "attempts_mean": 3.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.6507,
+    "time_wait_before": [
+     1045,
+     1401
+    ],
+    "time_wait_after": [
+     938,
+     1399
+    ]
+   },
+   {
+    "condition": "sequential_failures",
+    "fault_timing": "before_send",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 13.0824,
+     "p90": 334.5017,
+     "max": 355.2602
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 326.0482,
+     "p90": 338.3615,
+     "max": 355.2602
+    },
+    "attempts_mean": 1.32,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 2.8054,
+    "time_wait_before": [
+     139,
+     1410
+    ],
+    "time_wait_after": [
+     501,
+     1408
+    ]
+   },
+   {
+    "condition": "sequential_failures",
+    "fault_timing": "before_send",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 0,
+    "delivered": 0,
+    "outcomes": {
+     "not_delivered": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "not_delivered": 60
+    },
+    "success_latency_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "first_message_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "attempts_mean": 4.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.7314,
+    "time_wait_before": [
+     152,
+     1408
+    ],
+    "time_wait_after": [
+     137,
+     1400
+    ]
+   },
+   {
+    "condition": "sequential_failures",
+    "fault_timing": "inflight",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 17.5894,
+     "p90": 645.1392,
+     "max": 680.4134
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 634.1449,
+     "p90": 666.5252,
+     "max": 680.4134
+    },
+    "attempts_mean": 1.33,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 3.109,
+    "time_wait_before": [
+     939,
+     1325
+    ],
+    "time_wait_after": [
+     938,
+     1479
+    ]
+   },
+   {
+    "condition": "sequential_failures",
+    "fault_timing": "inflight",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 0,
+    "delivered": 0,
+    "outcomes": {
+     "not_delivered": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "not_delivered": 60
+    },
+    "success_latency_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "first_message_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "attempts_mean": 4.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.6514,
+    "time_wait_before": [
+     986,
+     1479
+    ],
+    "time_wait_after": [
+     938,
+     1261
+    ]
+   },
+   {
+    "condition": "single_failure",
+    "fault_timing": "before_send",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 16.7519,
+     "p90": 335.1759,
+     "max": 352.5063
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 326.5484,
+     "p90": 339.7351,
+     "max": 352.5063
+    },
+    "attempts_mean": 1.33,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 3.7434,
+    "time_wait_before": [
+     938,
+     1339
+    ],
+    "time_wait_after": [
+     968,
+     1410
+    ]
+   },
+   {
+    "condition": "single_failure",
+    "fault_timing": "before_send",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 0,
+    "delivered": 0,
+    "outcomes": {
+     "not_delivered": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "not_delivered": 60
+    },
+    "success_latency_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "first_message_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "attempts_mean": 4.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.8676,
+    "time_wait_before": [
+     1010,
+     1373
+    ],
+    "time_wait_after": [
+     990,
+     1369
+    ]
+   },
+   {
+    "condition": "single_failure",
+    "fault_timing": "inflight",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 18.1309,
+     "p90": 643.1097,
+     "max": 655.9693
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 628.3432,
+     "p90": 654.575,
+     "max": 655.9693
+    },
+    "attempts_mean": 1.33,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 3.0559,
+    "time_wait_before": [
+     954,
+     1308
+    ],
+    "time_wait_after": [
+     1045,
+     1371
+    ]
+   },
+   {
+    "condition": "single_failure",
+    "fault_timing": "inflight",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 0,
+    "delivered": 0,
+    "outcomes": {
+     "not_delivered": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "not_delivered": 60
+    },
+    "success_latency_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "first_message_ms": {
+     "n": 0,
+     "p50": null,
+     "p90": null,
+     "max": null
+    },
+    "attempts_mean": 4.0,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.6129,
+    "time_wait_before": [
+     1009,
+     1399
+    ],
+    "time_wait_after": [
+     1000,
+     1361
+    ]
+   }
+  ],
+  "excluded_cells": [],
+  "order_effect": {
+   "exit_link_first_in_pair": {
+    "n": 210,
+    "p50": 16.9364,
+    "p90": 626.6248,
+    "max": 680.4134
+   },
+   "exit_link_second_in_pair": {
+    "n": 210,
+    "p50": 16.7519,
+    "p90": 627.6395,
+    "max": 680.0449
+   },
+   "fixed_retry_first_in_pair": {
+    "n": 70,
+    "p50": 14.6863,
+    "p90": 994.748,
+    "max": 1013.115
+   },
+   "fixed_retry_second_in_pair": {
+    "n": 70,
+    "p50": 14.308,
+    "p90": 983.2789,
+    "max": 1014.4992
+   }
+  }
+ },
+ "supplementary_analysis": {
+  "stage": "main",
+  "design": "supplementary_equal_pause",
+  "run_id": "fc14e228-5353-4cc7-b1ec-6cb3e4d9e010",
+  "schedule_sha256": "b89785c7a97297c621957dd2b44c3fe62af2a4593ca9c9665af0a09c4ef3bac1",
+  "cells_planned": 80,
+  "cells_completed": 80,
+  "messages_completed": 240,
+  "aborted": [],
+  "analysis": {
+   "unit": "paired repetition block",
+   "bootstrap": 10000,
+   "seed": 20261204,
+   "ci": "95% percentile block bootstrap",
+   "test": "exact two-sided sign test, Holm across strata"
+  },
+  "strata": {
+   "restart/before_send": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.0,
+      "difference_ci95": [
+       0.0,
+       0.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 0,
+       "positive": 0,
+       "p_value": 1.0,
+       "holm_p_value": 1.0
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.0,
+      "difference_ci95": [
+       0.0,
+       0.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 0,
+       "positive": 0,
+       "p_value": 1.0,
+       "holm_p_value": 1.0
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 1645.481,
+       "p90": 1731.3612,
+       "max": 1749.3486
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 1649.6192,
+       "p90": 1735.8853,
+       "max": 1753.476
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 75,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 16.7553,
+       "p90": 838.7982,
+       "max": 875.5085
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 22.4244,
+       "p90": 842.3957,
+       "max": 879.2408
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 19,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 0.0
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 0.0
+     }
+    }
+   },
+   "restart/inflight": {
+    "blocks_planned": 20,
+    "blocks_analysed": 20,
+    "blocks_excluded": [],
+    "endpoints": {
+     "primary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.0,
+      "difference_ci95": [
+       0.0,
+       0.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 0,
+       "positive": 0,
+       "p_value": 1.0,
+       "holm_p_value": 1.0
+      }
+     },
+     "secondary": {
+      "methods": {
+       "fixed_retry": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       },
+       "exit_link": {
+        "successes": 60,
+        "messages": 60,
+        "unknown": 0,
+        "rate": 1.0,
+        "rate_ci95": [
+         1.0,
+         1.0
+        ],
+        "worst_case_rate": 1.0,
+        "best_case_rate": 1.0
+       }
+      },
+      "paired_blocks": 20,
+      "mean_difference_exit_minus_fixed": 0.0,
+      "difference_ci95": [
+       0.0,
+       0.0
+      ],
+      "ci_degenerate": true,
+      "block_differences": {
+       "0.0": 20
+      },
+      "sign_test": {
+       "n_nonzero": 0,
+       "positive": 0,
+       "p_value": 1.0,
+       "holm_p_value": 1.0
+      }
+     }
+    },
+    "descriptive": {
+     "fixed_retry": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 1633.6224,
+       "p90": 1996.415,
+       "max": 2047.0361
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 1637.8376,
+       "p90": 2000.472,
+       "max": 2051.1817
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 75,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     },
+     "exit_link": {
+      "arrival_ms": {
+       "n": 60,
+       "p50": 15.7243,
+       "p90": 1145.0473,
+       "max": 1171.3082
+      },
+      "ack_ms": {
+       "n": 60,
+       "p50": 20.3204,
+       "p90": 1150.9041,
+       "max": 1176.0388
+      },
+      "arrived_late": 0,
+      "duplicate_ack": 0,
+      "retries": 20,
+      "retries_consumed_by_pending_duplicate": 0,
+      "deadline_cut": 0
+     }
+    },
+    "sensitivity_all_completed_pairs": {
+     "primary": {
+      "pairs": 20,
+      "mean_difference": 0.0
+     },
+     "secondary": {
+      "pairs": 20,
+      "mean_difference": 0.0
+     }
+    }
+   }
+  }
+ },
+ "supplementary_report": {
+  "stage": "main",
+  "run_id": "fc14e228-5353-4cc7-b1ec-6cb3e4d9e010",
+  "aborted": [],
+  "variant": "supplementary_equal_pause",
+  "design": "Official supplementary comparison: restart before/inflight, both methods pause exactly 0.5 s before every retry",
+  "strata": 2,
+  "repetitions": 20,
+  "cells_planned": 80,
+  "cells_run": 80,
+  "messages": 240,
+  "rows": [
+   {
+    "condition": "restart",
+    "fault_timing": "before_send",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 22.4244,
+     "p90": 842.3957,
+     "max": 879.2408
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 833.8248,
+     "p90": 851.7609,
+     "max": 879.2408
+    },
+    "attempts_mean": 1.32,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 8.8321,
+    "time_wait_before": [
+     1020,
+     1392
+    ],
+    "time_wait_after": [
+     978,
+     1428
+    ]
+   },
+   {
+    "condition": "restart",
+    "fault_timing": "before_send",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 1649.6192,
+     "p90": 1735.8853,
+     "max": 1753.476
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 1702.621,
+     "p90": 1750.9999,
+     "max": 1753.476
+    },
+    "attempts_mean": 2.25,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 1.1134,
+    "time_wait_before": [
+     1040,
+     1428
+    ],
+    "time_wait_after": [
+     1020,
+     1434
+    ]
+   },
+   {
+    "condition": "restart",
+    "fault_timing": "inflight",
+    "method": "exit_link",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 20.3204,
+     "p90": 1150.9041,
+     "max": 1176.0388
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 1146.9468,
+     "p90": 1165.014,
+     "max": 1176.0388
+    },
+    "attempts_mean": 1.33,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 7.3175,
+    "time_wait_before": [
+     983,
+     1434
+    ],
+    "time_wait_after": [
+     1040,
+     1418
+    ]
+   },
+   {
+    "condition": "restart",
+    "fault_timing": "inflight",
+    "method": "fixed_retry",
+    "cells_planned": 20,
+    "cells_run": 20,
+    "cells_comparable": 20,
+    "messages": 60,
+    "ack_within_deadline": 60,
+    "delivered": 60,
+    "outcomes": {
+     "success_fresh_ack": 60
+    },
+    "comparable_messages": 60,
+    "comparable_outcomes": {
+     "success_fresh_ack": 60
+    },
+    "success_latency_ms": {
+     "n": 60,
+     "p50": 1637.8376,
+     "p90": 2000.472,
+     "max": 2051.1817
+    },
+    "first_message_ms": {
+     "n": 20,
+     "p50": 1993.092,
+     "p90": 2024.6714,
+     "max": 2051.1817
+    },
+    "attempts_mean": 2.25,
+    "retries_consumed_by_pending_duplicate": 0,
+    "false_down": 0,
+    "unexpected_exits": 0,
+    "false_connect_failures": 0,
+    "connect_ok_ms_max": 0.9045,
+    "time_wait_before": [
+     978,
+     1418
+    ],
+    "time_wait_after": [
+     982,
+     1413
+    ]
+   }
+  ],
+  "excluded_cells": [],
+  "order_effect": {
+   "exit_link_first_in_pair": {
+    "n": 60,
+    "p50": 22.796,
+    "p90": 1147.8571,
+    "max": 1173.9113
+   },
+   "exit_link_second_in_pair": {
+    "n": 60,
+    "p50": 20.8208,
+    "p90": 1129.5364,
+    "max": 1176.0388
+   },
+   "fixed_retry_first_in_pair": {
+    "n": 60,
+    "p50": 1638.0152,
+    "p90": 1974.1214,
+    "max": 2049.3768
+   },
+   "fixed_retry_second_in_pair": {
+    "n": 60,
+    "p50": 1642.0563,
+    "p90": 1995.6939,
+    "max": 2051.1817
+   }
+  }
+ },
+ "compare_wait": {
+  "restart/before_send": {
+   "primary": {
+    "blocks": {
+     "baseline": 20,
+     "equal_pause": 20
+    },
+    "rates": {
+     "baseline": 0.6667,
+     "equal_pause": 1.0
+    },
+    "difference_equal_pause_minus_baseline": 0.3333,
+    "difference_ci95": [
+     0.3333,
+     0.3333
+    ]
+   },
+   "secondary": {
+    "blocks": {
+     "baseline": 20,
+     "equal_pause": 20
+    },
+    "rates": {
+     "baseline": 0.6667,
+     "equal_pause": 1.0
+    },
+    "difference_equal_pause_minus_baseline": 0.3333,
+    "difference_ci95": [
+     0.3333,
+     0.3333
+    ]
+   }
+  },
+  "restart/inflight": {
+   "primary": {
+    "blocks": {
+     "baseline": 20,
+     "equal_pause": 20
+    },
+    "rates": {
+     "baseline": 0.6667,
+     "equal_pause": 1.0
+    },
+    "difference_equal_pause_minus_baseline": 0.3333,
+    "difference_ci95": [
+     0.3333,
+     0.3333
+    ]
+   },
+   "secondary": {
+    "blocks": {
+     "baseline": 20,
+     "equal_pause": 20
+    },
+    "rates": {
+     "baseline": 0.6667,
+     "equal_pause": 1.0
+    },
+    "difference_equal_pause_minus_baseline": 0.3333,
+    "difference_ci95": [
+     0.3333,
+     0.3333
+    ]
+   }
+  }
+ },
+ "audits": {
+  "basic": {
+   "file": "basic-audit.json",
+   "sha256": "4f2283d8d301d97adf353ebebeaeb055e3dffbb466ded78de17898b22724bcaf",
+   "summary": {
+    "audit_checks": 14478,
+    "mismatches": 0,
+    "cells": 320,
+    "aborted_not_counted": []
+   }
+  },
+  "supplementary": {
+   "file": "supplementary-audit.json",
+   "sha256": "606817824e6e09ddd8469cd3647f0f7e864a175eee0a9c04df73a1383d4939e5",
+   "summary": {
+    "audit_checks": 3258,
+    "mismatches": 0,
+    "cells": 80,
+    "aborted_not_counted": []
+   }
+  }
+ }
+}

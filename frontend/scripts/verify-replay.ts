@@ -258,12 +258,13 @@ for (const entry of cases) {
 }
 
 // ── 3. LIVE 와 분리 ──
-for (const f of ['src/domain/replayEngine.ts', 'src/ui/network/ReplayMonitor.tsx', 'src/ui/replay/useReplayPlayback.ts', 'src/ui/replay/useTwinReplay.ts', 'src/ui/replay/TwinReplayPanels.tsx', 'src/three/ReplayNetworkLayer.tsx', 'src/pages/Story.tsx', 'src/ui/twin/HudTile.tsx', 'src/ui/replay/cinematicDirector.ts', 'src/ui/overview/recordedCases.ts', 'src/ui/network/NetworkHud.tsx', 'src/ui/replay/inspector.ts', 'src/ui/story/storyScenes.ts', 'src/ui/story/StoryNetwork.tsx', 'src/ui/story/useSceneProgress.ts', 'src/ui/study/caveats.ts']) {
+for (const f of ['src/domain/replayEngine.ts', 'src/ui/network/ReplayMonitor.tsx', 'src/ui/replay/useReplayPlayback.ts', 'src/ui/replay/useTwinReplay.ts', 'src/ui/replay/TwinReplayPanels.tsx', 'src/three/ReplayNetworkLayer.tsx', 'src/pages/Story.tsx', 'src/ui/twin/HudTile.tsx', 'src/ui/replay/cinematicDirector.ts', 'src/ui/overview/recordedCases.ts', 'src/ui/network/NetworkHud.tsx', 'src/ui/replay/inspector.ts', 'src/ui/story/storyScenes.ts', 'src/ui/story/StoryNetwork.tsx', 'src/ui/story/useSceneProgress.ts', 'src/ui/study/caveats.ts', 'src/pages/TenFloorStory.tsx', 'src/ui/tenfloor/LadderMap.tsx']) {
   const text = readFileSync(resolve(FRONTEND, f), 'utf8');
   for (const bad of [/from '@\/store\//, /from '@\/api\//, /from '@\/realtime\//, /\bnew\s+WebSocket\b/, /\buseApp\b/, /method:\s*'(POST|PUT|PATCH|DELETE)'/]) {
     check(!bad.test(text), `${f}: LIVE 모듈·쓰기 요청 금지 (${bad})`);
   }
-  for (const m of text.matchAll(/fetch\(([^,)]+)/g)) check(/^[`'"]\/replay\//.test(m[1].trim()), `${f}: /replay/ 정적 파일 외 fetch ${m[1]}`);
+  // 정적 재생 파일만: 3층 /replay/, 프로필별 폴더 /${replayDir()}/ (domain/profile 의 replayDir: 'replay' | 'replay-10f')
+  for (const m of text.matchAll(/fetch\(([^,)]+)/g)) check(/^([`'"]\/replay\/|`\/\$\{replayDir\()/.test(m[1].trim()), `${f}: 정적 재생 파일 외 fetch ${m[1]}`);
 }
 
 // TopologyFlow: 재생 중 매 프레임 새 노드 객체가 와도 React Flow 가 재측정(숨김·엣지 미표시)하지 않도록 고정 크기를 항상 넘김

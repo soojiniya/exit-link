@@ -8,8 +8,7 @@ import type { LinkState, NodeState } from '@/domain/network';
 // 기록 해석(시간·경로·노드·링크 상태)은 Network Monitor · Digital Twin 과 같은 공통 엔진만 씁니다.
 import {
   STAGE_COLOR, STAGE_LABEL, describeEvent, linkViewsAt, loadManifest, loadReplayCase, messageEvents, messageProgressAt, neighborViews,
-  nodeViewsAt, replayDuration, timelineMarks, type Manifest, type MessageProgress, type ReplayCase, type ReplayEvent, type TimelineKind,
-} from '@/domain/replayEngine';
+  nodeViewsAt, replayDuration, timelineMarks, type Manifest, type MessageProgress, type ReplayCase, type ReplayEvent, type TimelineKind, methodLabel as methodName, isFixedMethod } from '@/domain/replayEngine';
 import { pulsesAt, routeSweepAt } from '@/ui/replay/cinematicDirector';
 import { useReplayPlayback } from '@/ui/replay/useReplayPlayback';
 import { FILTERS, categoryOf, colorOf, failureEvents, fmtT, messageTag, previousRecordedRoute, titleOf, type EventFilter } from '@/ui/replay/inspector';
@@ -238,7 +237,7 @@ export default function Replay() {
   const fails = failureEvents(trial);
   const failedMsgs = trial.messages.filter((m) => m.result?.ack === false);
   const pickedMsg = picked ? trial.messages.find((m) => m.message_id === picked) ?? null : null;
-  const methodLabel = trial.cell.method === 'fixed' ? 'Fixed' : 'EXIT-LINK';
+  const methodLabel = methodName(trial.cell.method);
 
   const onCaseKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const ids = manifest?.cases.map((c) => c.id) ?? [];
@@ -541,7 +540,7 @@ export default function Replay() {
                   <ul className="mt-2 space-y-1 text-[12px] leading-relaxed text-ink-2">
                     {trial.not_recorded?.map((n, i) => <li key={i}><span className="font-mono text-[10.5px] text-ink-3">{n.scope}</span> · {n.text}</li>)}
                     <li><span className="font-mono text-[10.5px] text-ink-3">marker</span> · 메시지의 연속 위치는 기록되지 않았습니다. 링크 위 마커 이동은 시각적 보간입니다.</li>
-                    {trial.cell.method === 'fixed' && <li><span className="font-mono text-[10.5px] text-ink-3">fixed</span> · Fixed 방식은 이웃 판정(heartbeat) 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
+                    {isFixedMethod(trial.cell.method) && <li><span className="font-mono text-[10.5px] text-ink-3">{trial.cell.method}</span> · Fixed 방식은 이웃 판정(heartbeat) 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
                   </ul>
                   <div className="mt-2 break-all text-[11px] leading-relaxed text-ink-3">
                     사례 {trial.cell.cell} · {entry?.title} · 실행 {trial.cell.experiment_id ?? '—'}

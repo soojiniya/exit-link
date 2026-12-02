@@ -4,8 +4,7 @@ import type { Place } from '@contracts';
 import type { LinkState, NodeState } from '@/domain/network';
 import {
   STAGE_COLOR, STAGE_LABEL, describeEvent, linkViewsAt, loadManifest, loadReplayCase, messageProgressAt, neighborViews,
-  nodeViewsAt, replayDuration, timelineMarks, type Manifest, type MessageProgress, type ReplayCase, type TimelineKind,
-} from '@/domain/replayEngine';
+  nodeViewsAt, replayDuration, timelineMarks, type Manifest, type MessageProgress, type ReplayCase, type TimelineKind, methodLabel, isFixedMethod } from '@/domain/replayEngine';
 import { TopologyFlow, type TopologyReplayOverlay } from '@/ui/network/TopologyFlow';
 import { useReplayPlayback } from '@/ui/replay/useReplayPlayback';
 import { pulsesAt, routeSweepAt } from '@/ui/replay/cinematicDirector';
@@ -239,7 +238,7 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
           <div className="pointer-events-none absolute left-6 z-40 flex flex-col gap-2.5" style={{ top: barBottom + 10 }}>
             <div className="pointer-events-auto">{badge}</div>
             <div className={cx('nm-hud pointer-events-auto hidden w-[250px] gap-1.5 xl:grid', focus && '!hidden')}>
-              <HudTile label="사례" value={caseTitle} sub={`${trial.cell.method === 'fixed' ? 'Fixed' : 'EXIT-LINK'} · ${trial.cell.condition}${trial.cell.fault_timing && trial.cell.fault_timing !== 'none' ? ` · ${trial.cell.fault_timing}` : ''}`} tone="neutral" testId="nm-hud-case" />
+              <HudTile label="사례" value={caseTitle} sub={`${methodLabel(trial.cell.method)} · ${trial.cell.condition}${trial.cell.fault_timing && trial.cell.fault_timing !== 'none' ? ` · ${trial.cell.fault_timing}` : ''}`} tone="neutral" testId="nm-hud-case" />
               <HudTile
                 label={`M${sel.position} 메시지 경로 ${following ? '· 자동 추적' : '· 선택'}`}
                 value={sel.route ? sel.route.join(' → ') : '경로 기록 없음'}
@@ -471,7 +470,7 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
               <ul className="mt-2 space-y-1 text-[12px] leading-relaxed text-ink-2">
                 {trial.not_recorded?.map((n, i) => <li key={i}><span className="font-mono text-[10.5px] text-ink-3">{n.scope}</span> · {n.text}</li>)}
                 <li><span className="font-mono text-[10.5px] text-ink-3">marker</span> · 메시지의 연속 위치는 기록되지 않았습니다. 링크 위 마커 이동은 시각적 보간입니다.</li>
-                {trial.cell.method === 'fixed' && <li><span className="font-mono text-[10.5px] text-ink-3">fixed</span> · Fixed 방식은 이웃 판정 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
+                {isFixedMethod(trial.cell.method) && <li><span className="font-mono text-[10.5px] text-ink-3">{trial.cell.method}</span> · Fixed 방식은 이웃 판정 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
               </ul>
               <div className="mt-2 text-[11px] leading-relaxed text-ink-3">
                 사례 {trial.cell.cell} · 실행 {trial.cell.experiment_id ?? '—'}

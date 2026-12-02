@@ -3,7 +3,7 @@ import type { HazardUpdate, WalkEdge, WsHazardUpdate } from '@contracts';
 import { actions } from '@/api/actions';
 import { useApp } from '@/store/store';
 import { useActiveScenario } from '@/store/selectors';
-import { WEST_STAIR_FIRE } from '@/domain/presets';
+import { SCENARIO_PRESET as WEST_STAIR_FIRE } from '@/domain/presets';
 import { edgeKey } from '@/domain/layout';
 import { Button, SectionLabel, SourceBadge, cx } from '../primitives';
 import { FeedbackLine, needToken, useAction } from './useAction';

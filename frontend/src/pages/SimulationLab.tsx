@@ -9,6 +9,8 @@ import { DeliveryList, FailoverTracker, PlanResults, ScenarioList } from '@/ui/l
 import { DisabledNotice, EnvChecklist, LabStatusStrip, LabStepper, LabTimeline, PublicReadOnlyNotice, RecordedShortcuts, StepCard, labSteps, useLabEnv } from '@/ui/lab/LabOverview';
 import { isPublicDemo } from '@/domain/mode';
 import { SourceBadge } from '@/ui/primitives';
+import { TenFloorDemo } from '@/ui/lab/TenFloorDemo';
+import { isTenFloor } from '@/domain/profile';
 
 /**
  * Simulation Lab — Experiment Control Center.
@@ -21,6 +23,7 @@ export default function SimulationLab() {
   const env = useLabEnv();
   const steps = labSteps(env);
   const readOnly = isPublicDemo();
+  const tenFloor = isTenFloor();
   const locked = <PublicReadOnlyNotice compact />;
   return (
     <div className="panel-scroll h-full">
@@ -69,6 +72,13 @@ export default function SimulationLab() {
           <StepCard title="위험 구역 · 통로 차단" desc="활성 시나리오의 화재·위험·차단을 지정하고 대피 경로를 재계산합니다." right={<SourceBadge origin="SIM" />}>
             {readOnly ? locked : <HazardEditor />}
           </StepCard>
+          {tenFloor && (
+            <div className="xl:col-span-2">
+              <StepCard id="lab-sec-10f" title="10층 시연 순서" desc="정상 → 단일 장애 → 자동 우회 → 연속 장애 → 복구 → 경로 없음을 실제 요청으로 차례대로 실행합니다." right={<SourceBadge origin="LIVE" />}>
+                {readOnly ? locked : <TenFloorDemo />}
+              </StepCard>
+            </div>
+          )}
           <StepCard id="lab-sec-control" no="04" title="안내 메시지 전송" desc="활성 시나리오의 경로를 실제 TCP 노드로 전송하고 ACK 로 확인합니다." right={<SourceBadge origin="LIVE" />}>
             {readOnly ? locked : <GuidanceForm showAdvanced />}
           </StepCard>

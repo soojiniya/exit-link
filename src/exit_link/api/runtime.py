@@ -65,7 +65,9 @@ def owned_processes_remain(cluster):
 class Backend:
     def __init__(self, settings: ApiSettings):
         self.settings = settings
-        self.building, self.project_topology = load_building(), load_communication()
+        # 3f keeps the original default loaders; other profiles read their own packaged data.
+        profile = None if settings.profile == "3f" else settings.profile
+        self.building, self.project_topology = load_building(profile=profile), load_communication(profile=profile)
         self.sessions = {}
         self.deliveries = deque(maxlen=512)
         self.bus = EventBus()
@@ -252,7 +254,7 @@ class Backend:
             action = self.control_intent("start")
             starter = None
             try:
-                self.cluster = LocalCluster(self.settings.artifact_directory / str(experiment_id), relay_delay=0)
+                self.cluster = self.new_cluster(self.settings.artifact_directory / str(experiment_id))
                 self.cleanup_errors = []
                 self.reset_network()
                 self.archive.record("config", {}, self.archive_context(experiment_id))
@@ -276,6 +278,14 @@ class Backend:
             self.control_completed(action)
             await self.refresh_network()
             return self.experiment_view()
+
+    def new_cluster(self, directory):
+        if self.settings.profile == "3f":
+            return LocalCluster(directory, relay_delay=0)
+        # 10f: the same EXIT-LINK node configuration as the pre-registered 10f study
+        # (persistent Heartbeat, state_ttl 6 s, connect limit 0.3 s, relay delay 0, conservative retry).
+        from exit_link.experiments.ten_floor import TenFloorCluster
+        return TenFloorCluster(directory, "exit_link")
 
     async def abort_start(self, starter, action, error):
         """Join the start thread, then release every process it may have created."""

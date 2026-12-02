@@ -1,11 +1,15 @@
 import type { ApiError, Operations } from '@contracts';
 import { isPublicDemo } from '@/domain/mode';
+import { currentProfile } from '@/domain/profile';
 
 /**
  * docs/contracts/stage5/types.ts의 Operations 매핑을 그대로 사용하는 REST 클라이언트.
  * URL·필드명은 계약 파일 기준이며 임의로 바꾸지 않습니다.
  */
-export const API_ORIGIN: string = (import.meta.env?.VITE_API_ORIGIN as string | undefined) ?? 'http://127.0.0.1:8000';
+/** 3층 API(기본 8000). 10층 프로필은 별도 API 프로세스(EXIT_LINK_PROFILE=10f, 기본 8010)에 연결합니다. */
+export const API_ORIGIN: string = currentProfile() === '10f'
+  ? ((import.meta.env?.VITE_API_ORIGIN_10F as string | undefined) ?? 'http://127.0.0.1:8010')
+  : ((import.meta.env?.VITE_API_ORIGIN as string | undefined) ?? 'http://127.0.0.1:8000');
 export const WS_URL: string = API_ORIGIN.replace(/^http/, 'ws') + '/ws/v1/events';
 
 // 제어 토큰은 메모리에만 보관합니다(localStorage·소스·빌드에 저장하지 않음).

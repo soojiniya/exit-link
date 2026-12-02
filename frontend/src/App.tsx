@@ -6,6 +6,7 @@ import { ControlDrawer } from '@/ui/ControlDrawer';
 import { eventStream, loadBuilding } from '@/realtime/socket';
 import { onTokenChange } from '@/api/client';
 import { useApp } from '@/store/store';
+import { isTenFloor } from '@/domain/profile';
 import DigitalTwin from '@/pages/DigitalTwin';
 const Overview = lazy(() => import('@/pages/Overview'));
 const NetworkMonitor = lazy(() => import('@/pages/NetworkMonitor'));
@@ -14,6 +15,8 @@ const Analytics = lazy(() => import('@/pages/Analytics'));
 const Replay = lazy(() => import('@/pages/Replay'));
 /** 발표용 소개 화면(스크롤 스토리텔링). 관제 화면과 분리되어 있습니다. */
 const Story = lazy(() => import('@/pages/Story'));
+/** 10층 프로필 STORY(10층 본 실험 기록·결과만 사용). 3층 STORY 와 별개 화면입니다. */
+const TenFloorStory = lazy(() => import('@/pages/TenFloorStory'));
 
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<div className="p-10 text-xs text-ink-3">화면 로딩 중…</div>}>{children}</Suspense>;
@@ -85,7 +88,7 @@ export default function App() {
             <Route path="/lab" element={<SimulationLab />} />
             <Route path="/analytics" element={<Lazy><Analytics /></Lazy>} />
             <Route path="/replay" element={<Lazy><Replay /></Lazy>} />
-            <Route path="/story" element={<Lazy><Story /></Lazy>} />
+            <Route path="/story" element={<Lazy>{isTenFloor() ? <TenFloorStory /> : <Story />}</Lazy>} />
             <Route path="*" element={<Navigate to={isPublicDemo ? "/story" : "/twin"} replace />} />
           </Routes>
           </div>

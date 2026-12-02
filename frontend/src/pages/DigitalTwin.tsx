@@ -161,6 +161,7 @@ export default function DigitalTwin() {
 
   const floorLabel = floor === 'ALL' ? 'ALL' : `${floor}F`;
   const floors = building?.building.floors ?? [1, 2, 3];
+  const manyFloors = floors.length > 5;
   const showAside = !cinematic && panelOpen;
   const selectedNode = isReplay ? replay.selectedNode : selection?.kind === 'node' ? selection.id : null;
 
@@ -307,14 +308,15 @@ export default function DigitalTwin() {
                 <LayerToggle on={layers.decor} onClick={() => setLayers((l) => ({ ...l, decor: !l.decor }))} icon={<Sofa size={15} />} label="사무 공간·가구" tag="장식" />
               </div>
             )}
-            <div className="glass-float flex flex-col overflow-hidden rounded-2xl p-1" role="group" aria-label="층 선택">
+            {/* 층이 많으면(10층) 두 줄 격자로 높이를 줄입니다(3층은 기존 한 줄 그대로). */}
+            <div className={cx('glass-float overflow-hidden rounded-2xl p-1', manyFloors ? 'grid grid-cols-2 gap-0.5' : 'flex flex-col')} role="group" aria-label="층 선택" data-testid="twin-floor-picker">
               {(['ALL', ...[...floors].reverse()] as FloorSel[]).map((f) => (
                 <button
                   key={String(f)}
                   title={f === 'ALL' ? '전체 층' : `${f}층`}
                   onClick={() => setFloor(f)}
                   aria-pressed={floor === f}
-                  className={cx('h-9 w-12 rounded-xl font-mono text-[13px] transition', floor === f ? 'bg-gradient-to-b from-[#F4F8FF] to-[#C6D6EC] font-semibold text-[#0A1220] shadow-glow-action' : 'text-ink-2 hover:bg-white/[0.07] hover:text-ink')}
+                  className={cx(manyFloors ? 'h-8 w-11' : 'h-9 w-12', 'rounded-xl font-mono text-[13px] transition', manyFloors && f === 'ALL' && 'col-span-2 w-full', floor === f ? 'bg-gradient-to-b from-[#F4F8FF] to-[#C6D6EC] font-semibold text-[#0A1220] shadow-glow-action' : 'text-ink-2 hover:bg-white/[0.07] hover:text-ink')}
                 >
                   {f === 'ALL' ? <Layers3 size={15} className="mx-auto" /> : `${f}F`}
                 </button>

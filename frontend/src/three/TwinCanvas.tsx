@@ -62,13 +62,21 @@ const SHOT_RATE = 2.3;
 
 const ISO_DIR = new THREE.Vector3(-0.62, 0.86, 1).normalize();
 
-function CameraRig({ floor, wheelZoom = true, onUserCamera }: { floor: FloorSel; wheelZoom?: boolean; onUserCamera?: () => void }) {
+/**
+ * 전체 보기(ALL)의 시선 높이·맞춤 배율은 층 수에 맞춥니다. 3층(floorCount=3)은 기존 값(6.2 · 높이 44) 그대로입니다.
+ * 10층은 층 간격(6.2)만큼 시선 중심을 올리고, 늘어난 높이만큼 맞춤 영역을 키웁니다.
+ */
+const ALL_GAP = 6.2;
+const allTargetY = (floorCount: number) => ((floorCount - 1) * ALL_GAP) / 2;
+const allFitHeight = (floorCount: number) => 44 + Math.max(0, floorCount - 3) * ALL_GAP * 0.86;
+
+function CameraRig({ floor, floorCount = 3, wheelZoom = true, onUserCamera }: { floor: FloorSel; floorCount?: number; wheelZoom?: boolean; onUserCamera?: () => void }) {
   const { camera, size } = useThree();
   const controls = useRef<OrbitControlsImpl>(null);
-  const targetY = floor === 'ALL' ? 6.2 : 0;
+  const targetY = floor === 'ALL' ? allTargetY(floorCount) : 0;
   const fitZoom = useMemo(
-    () => (floor === 'ALL' ? Math.min(size.width / 50, size.height / 44) : Math.min(size.width / 44, size.height / 31)),
-    [floor, size.width, size.height],
+    () => (floor === 'ALL' ? Math.min(size.width / 50, size.height / allFitHeight(floorCount)) : Math.min(size.width / 44, size.height / 31)),
+    [floor, floorCount, size.width, size.height],
   );
   const goal = useRef<{ zoom: number; target: THREE.Vector3; pos: THREE.Vector3; rate?: number } | null>(null);
 
@@ -166,6 +174,8 @@ function Scene(p: TwinCanvasProps) {
   const places = useMemo(() => new Map<string, Place>(p.building.building.nodes.map((n) => [n.id, n])), [p.building]);
   const blockedExits = useMemo(() => new Set(p.hazards?.blocked_nodes ?? []), [p.hazards]);
   const floors = p.building.building.floors;
+  // 그림자 범위: 3층은 기존 30, 층이 많으면 높아진 건물이 잘리지 않도록 넓힙니다.
+  const shadowSpan = geo.sel === 'ALL' ? 30 + Math.max(0, floors.length - 3) * 4 : 30;
   // 노드 선택 → 카메라 초점 이동(LIVE·REPLAY 공통, 같은 좌표 변환)
   const nodeLocations = p.replay ? p.replay.topology.nodes : p.topology?.nodes;
   useEffect(() => {
@@ -218,10 +228,10 @@ function Scene(p: TwinCanvasProps) {
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0004}
         shadow-normalBias={0.02}
-        shadow-camera-left={-30}
-        shadow-camera-right={30}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
+        shadow-camera-left={-shadowSpan}
+        shadow-camera-right={shadowSpan}
+        shadow-camera-top={shadowSpan}
+        shadow-camera-bottom={-shadowSpan}
         shadow-camera-near={1}
         shadow-camera-far={120}
       />
@@ -312,7 +322,7 @@ export function TwinCanvas(p: TwinCanvasProps) {
       style={{ background: 'transparent' }}
     >
       <OrthographicCamera makeDefault position={ISO_DIR.clone().multiplyScalar(90).toArray()} zoom={18} near={-200} far={400} />
-      <CameraRig floor={p.floor} wheelZoom={p.wheelZoom ?? true} onUserCamera={p.onUserCamera} />
+      <CameraRig floor={p.floor} floorCount={p.building.building.floors.length} wheelZoom={p.wheelZoom ?? true} onUserCamera={p.onUserCamera} />
       <Scene {...p} />
     </Canvas>
   );

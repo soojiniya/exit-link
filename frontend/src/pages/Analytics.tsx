@@ -13,6 +13,8 @@ import { FairRetryResults } from '@/ui/study/FairRetryResults';
 import { study } from '@/domain/study';
 import { fair } from '@/domain/fairRetry';
 import { cx } from '@/ui/primitives';
+import { TenFloorResults } from '@/ui/study/TenFloorResults';
+import { isTenFloor } from '@/domain/profile';
 
 /** RECORDED STUDY 안의 저장된 연구 두 개. 서로 다른 실행이며 수치를 합치지 않습니다. */
 type StudyKey = 'fair_retry_v1' | 'aligned_v3';
@@ -59,7 +61,7 @@ export default function Analytics() {
             </button>
           </div>
         </header>
-        <div key={tab} className="page-enter">{tab === 'recorded' ? <RecordedStudies /> : <LiveAnalytics />}</div>
+        <div key={tab} className="page-enter">{tab === 'recorded' ? (isTenFloor() ? <TenFloorResults /> : <RecordedStudies />) : <LiveAnalytics />}</div>
       </div>
     </div>
   );

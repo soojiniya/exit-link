@@ -12,6 +12,9 @@ import { NODE_STATUS_LABEL, STATUS_COLOR } from '@/domain/network';
 import { ago, ms, reasonLabel, timeOf } from '@/domain/format';
 import { STRATA, pValue, pct, pctRange, pp, ppRange, rowOf, study, studyValid } from '@/domain/study';
 import { fair, fairValid } from '@/domain/fairRetry';
+import { tenFloor, tenFloorValid } from '@/domain/tenFloorStudy';
+import { isTenFloor, profileInfo } from '@/domain/profile';
+import { TenFloorResults } from '@/ui/study/TenFloorResults';
 import { loadManifest, loadReplayCase } from '@/domain/replayEngine';
 import { caseFacts, type CaseFacts } from '@/ui/overview/recordedCases';
 import { CH, ChartCard, Legend, SimpleTable, TipBox, axisProps } from '@/ui/charts';
@@ -107,7 +110,7 @@ export default function Overview() {
               수신 노드의 <span className="text-[#8FE6BE]">ACK</span>로 전달 여부를 확인합니다.
             </p>
             <div className="mt-7 flex flex-wrap gap-2.5">
-              <Link to="/twin?mode=cinematic&case=t010" className="lift inline-flex h-10 items-center gap-2 rounded-full bg-gradient-to-b from-[#F4F8FF] to-[#C6D6EC] px-5 text-[13.5px] font-semibold text-[#0A1220] shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_10px_26px_-12px_rgba(124,200,255,0.8)]">
+              <Link to={`/twin?mode=cinematic&case=${profileInfo().defaultCase}`} className="lift inline-flex h-10 items-center gap-2 rounded-full bg-gradient-to-b from-[#F4F8FF] to-[#C6D6EC] px-5 text-[13.5px] font-semibold text-[#0A1220] shadow-[inset_0_1px_0_rgba(255,255,255,0.7),0_10px_26px_-12px_rgba(124,200,255,0.8)]">
                 <Clapperboard size={15} /> 장애 우회 시연 보기
               </Link>
               <button type="button" onClick={scrollToRecorded} className="lift inline-flex h-10 items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-4 text-[13.5px] text-ink hover:border-white/25">
@@ -301,7 +304,7 @@ export default function Overview() {
 
         {/* ── C. RECORDED: 저장된 연구 결과 + 실험 기록 ── */}
         <div id="recorded" className="scroll-mt-6 space-y-16" data-zone="recorded">
-          <ResearchSection />
+          {isTenFloor() ? <TenFloorResearch /> : <ResearchSection />}
           <RecordedCases />
         </div>
 
@@ -311,15 +314,37 @@ export default function Overview() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
             <NavCard to="/twin" icon={<Box size={18} />} title="Digital Twin" desc="3D 건물 · 노드 · REPLAY · CINEMATIC" stat={scenario ? `화재 ${h!.fire_locations.length} · 경로 ${plans.length - noRoute}/${plans.length}` : 'LIVE 시나리오 없음'} />
             <NavCard to="/network" icon={<Network size={18} />} title="Network Monitor" desc="토폴로지 · Heartbeat · 메시지 · REPLAY" stat={a.latestFlow ? `최근 경로 ${a.latestFlow.route.join('→')}` : '관측된 메시지 없음'} />
-            <NavCard to="/analytics" icon={<BarChart3 size={18} />} title="Analytics" desc="저장된 연구 2개 · LIVE 지표" testId="ov-nav-analytics"
-              stat={fairValid ? `공정 비교 ${fair.protocol} · ${fair.sample.valid_blocks}블록` : '공정 비교 데이터 확인 불가'}
-              stat2={studyValid ? `초기 비교 ${study.protocol} · ${study.sample.valid_pairs}쌍` : '초기 비교 데이터 확인 불가'} />
+            {isTenFloor() ? (
+              <NavCard to="/analytics" icon={<BarChart3 size={18} />} title="Analytics" desc="10층 본 실험 · LIVE 지표" testId="ov-nav-analytics"
+                stat={tenFloorValid ? `10층 본 실험 · ${tenFloor.basic_analysis.cells_completed}+${tenFloor.supplementary_analysis.cells_completed}셀` : '10층 본 실험 데이터 확인 불가'} />
+            ) : (
+              <NavCard to="/analytics" icon={<BarChart3 size={18} />} title="Analytics" desc="저장된 연구 2개 · LIVE 지표" testId="ov-nav-analytics"
+                stat={fairValid ? `공정 비교 ${fair.protocol} · ${fair.sample.valid_blocks}블록` : '공정 비교 데이터 확인 불가'}
+                stat2={studyValid ? `초기 비교 ${study.protocol} · ${study.sample.valid_pairs}쌍` : '초기 비교 데이터 확인 불가'} />
+            )}
             <NavCard to="/lab" icon={<FlaskConical size={18} />} title="Simulation Lab" desc="재난·장애 주입 · 안내 전송" stat={`실험 ${a.experiment?.status ?? '상태 없음'}`} />
             <NavCard to="/story" icon={<Presentation size={18} />} title="STORY" desc="발표용 스크롤 소개" stat="정상 → 장애 → 우회 → ACK" />
           </div>
         </section>
       </div>
     </div>
+  );
+}
+
+// ── 10층 프로필: 저장된 10층 본 실험 요약(값은 분석 JSON 그대로, 상세는 Analytics) ──
+function TenFloorResearch() {
+  return (
+    <section aria-labelledby="ov-research-10f" className="space-y-5" data-testid="ov-research-10f">
+      <ZoneHeader
+        id="ov-research-10f"
+        kicker="Recorded Study · 10F"
+        title="저장된 연구 결과 · 10층 본 실험"
+        desc="과거 실험 결과입니다(실시간 운영 성능 아님). 사전등록 10층 본 실험의 분석 JSON 값을 그대로 표시하며, 3층 연구와 합치지 않습니다."
+        tone="recorded"
+        right={<Link to="/analytics" className="lift inline-flex items-center gap-1 rounded-full border border-ice/30 bg-ice/[0.07] px-3 py-1 text-[12px] text-ice hover:text-ink" data-testid="ov-link-10f">Analytics 에서 자세히 <ArrowUpRight size={12} /></Link>}
+      />
+      <TenFloorResults />
+    </section>
   );
 }
 
@@ -485,7 +510,9 @@ function RecordedCases() {
         id="ov-cases"
         kicker="Recorded Experiments"
         title="저장된 실험 기록"
-        desc={`초기 비교(${study.protocol}) 실행의 실제 TCP 기록 3건입니다(Fixed 재시도 ${study.settings.fixed_retries}회 조건). 최종 공정 비교(${fair.protocol})의 기록이 아닙니다. 카드를 누르면 해당 사례가 선택된 CINEMATIC 화면으로 이동합니다. 메시지 이동은 시각적 보간이며 사람의 대피 동선이 아닙니다.`}
+        desc={isTenFloor()
+          ? `10층 본 실험(사전등록) 블록 0의 실제 TCP 기록 ${facts?.length ?? ''}건입니다(조건·방식마다 첫 블록 셀, 결과로 고르지 않음). 3층 연구의 기록이 아닙니다. 카드를 누르면 해당 사례가 선택된 CINEMATIC 화면으로 이동합니다. 메시지 이동은 시각적 보간이며 사람의 대피 동선이 아닙니다.`
+          : `초기 비교(${study.protocol}) 실행의 실제 TCP 기록 3건입니다(Fixed 재시도 ${study.settings.fixed_retries}회 조건). 최종 공정 비교(${fair.protocol})의 기록이 아닙니다. 카드를 누르면 해당 사례가 선택된 CINEMATIC 화면으로 이동합니다. 메시지 이동은 시각적 보간이며 사람의 대피 동선이 아닙니다.`}
         tone="recorded"
       />
       {problem && <div role="alert" className="rounded-2xl border border-[#E9954A]/40 bg-[#E9954A]/[0.06] px-4 py-3 text-[13px] text-[#F6C79A]">저장된 실험 기록을 불러오지 못했습니다: {problem}</div>}
@@ -499,7 +526,7 @@ function RecordedCases() {
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[12px] text-ink-3">{f.id}</span>
                 <span className="flex gap-1.5">
-                  <Chip tone={f.method === 'Fixed' ? 'neutral' : 'action'}>{f.method}</Chip>
+                  <Chip tone={f.method === 'EXIT-LINK' ? 'action' : 'neutral'}>{f.method}</Chip>
                   <Chip>{strataLabel.get(key) ?? f.condition}</Chip>
                 </span>
               </div>

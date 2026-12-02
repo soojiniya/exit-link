@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { actions } from '@/api/actions';
 import { useApp } from '@/store/store';
-import { WEST_STAIR_FIRE } from '@/domain/presets';
+import { SCENARIO_PRESET as WEST_STAIR_FIRE } from '@/domain/presets';
 import { Button, SectionLabel, SourceBadge, cx } from '../primitives';
 import { FeedbackLine, needToken, useAction } from './useAction';
 
@@ -64,7 +64,7 @@ export function ScenarioCreator() {
           title={`${WEST_STAIR_FIRE.source} 1단계 입력`}
           onClick={() => a.exec('p', () => actions.createScenario(starts, WEST_STAIR_FIRE.steps[0].hazards, `시나리오 생성 · ${WEST_STAIR_FIRE.name}`), (sc) => `“${WEST_STAIR_FIRE.name}” 1단계로 생성 · rev ${sc.state.revision}`)}
         >
-          프리셋: 서쪽 계단 화재
+          {WEST_STAIR_FIRE.button}
         </Button>
       </div>
       {(reason || !starts.length) && (

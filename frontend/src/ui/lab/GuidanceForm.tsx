@@ -3,6 +3,7 @@ import { Send } from 'lucide-react';
 import { actions } from '@/api/actions';
 import { useApp } from '@/store/store';
 import { useActiveScenario } from '@/store/selectors';
+import { isTenFloor } from '@/domain/profile';
 import { Button, SectionLabel, SourceBadge } from '../primitives';
 import { FeedbackLine, needToken, useAction } from './useAction';
 
@@ -23,8 +24,9 @@ export function GuidanceForm({ showAdvanced = false }: { showAdvanced?: boolean 
   const [start, setStart] = useState('');
   const [src, setSrc] = useState('N1');
   const [dst, setDst] = useState('');
-  const [ttl, setTtl] = useState('');
-  const [retries, setRetries] = useState('');
+  // 10층 프로필은 사전등록 10층 실험과 같은 TTL 48 · 최대 재시도 3을 기본값으로 채웁니다(3층은 기존처럼 서버 기본값).
+  const [ttl, setTtl] = useState(isTenFloor() ? '48' : '');
+  const [retries, setRetries] = useState(isTenFloor() ? '3' : '');
   const [timeout, setTimeoutS] = useState('');
 
   useEffect(() => {

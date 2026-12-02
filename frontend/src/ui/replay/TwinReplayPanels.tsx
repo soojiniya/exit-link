@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Focus, History, Pause, Play, RotateCcw } from 'lucide-react';
 import { NODE_STATUS_LABEL, STATUS_COLOR } from '@/domain/network';
-import { STAGE_COLOR, STAGE_LABEL, describeEvent, type TimelineKind, type TimelineMark } from '@/domain/replayEngine';
+import { STAGE_COLOR, STAGE_LABEL, describeEvent, type TimelineKind, type TimelineMark, methodLabel, isFixedMethod } from '@/domain/replayEngine';
 import { cx } from '@/ui/primitives';
 import { HudTile, type HudTone } from '@/ui/twin/HudTile';
 import type { TwinReplayState } from './useTwinReplay';
@@ -82,7 +82,7 @@ export function TwinReplayHud({ r, cinematic }: { r: TwinReplayState; cinematic:
       </span>
       {trial && sel && (
         <div className="pointer-events-auto grid gap-1.5">
-          <HudTile large={cinematic} label="사례" value={caseTitle} sub={`${trial.cell.method === 'fixed' ? 'Fixed' : 'EXIT-LINK'} · ${trial.cell.cell}`} tone="neutral" testId="twin-hud-case" />
+          <HudTile large={cinematic} label="사례" value={caseTitle} sub={`${methodLabel(trial.cell.method)} · ${trial.cell.cell}`} tone="neutral" testId="twin-hud-case" />
           <HudTile
             label={`M${sel.position} 메시지 경로`}
             value={sel.route ? sel.route.join(' → ') : '기록 없음'}
@@ -393,7 +393,7 @@ export function TwinReplayAside({ r }: { r: TwinReplayState }) {
           <ul className="mt-3 space-y-1.5 text-[12.5px] leading-relaxed text-ink-2">
             {trial.not_recorded?.map((n, i) => <li key={i}><span className="font-mono text-[11px] text-ink-3">{n.scope}</span> · {n.text}</li>)}
             <li><span className="font-mono text-[11px] text-ink-3">marker</span> · 메시지의 연속 위치는 기록되지 않았습니다. 곡선 위 이동은 기록된 송신·수신 이벤트 사이의 시각적 보간입니다.</li>
-            {trial.cell.method === 'fixed' && <li><span className="font-mono text-[11px] text-ink-3">fixed</span> · Fixed 방식은 이웃 판정 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
+            {isFixedMethod(trial.cell.method) && <li><span className="font-mono text-[11px] text-ink-3">{trial.cell.method}</span> · Fixed 방식은 이웃 판정 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
           </ul>
           <div className="mt-3 text-[11.5px] leading-relaxed text-ink-3">
             사례 {trial.cell.cell} · {trial.cell.condition} · 실행 {trial.cell.experiment_id ?? '—'}

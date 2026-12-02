@@ -5,6 +5,28 @@ import { ago } from '@/domain/format';
 import { Dot, cx } from './primitives';
 import { PUBLIC_READONLY_HINT, isPublicDemo } from '@/domain/mode';
 import type { ConnStatus } from '@/store/types';
+import { PROFILES, currentProfile, switchProfile, type ProfileId } from '@/domain/profile';
+
+/** 건물 프로필 전환(3층 · 10층). 전환하면 화면을 다시 불러와 해당 프로필의 API·기록만 씁니다. */
+function ProfileSwitch() {
+  const active = currentProfile();
+  return (
+    <div className="seg shrink-0" role="tablist" aria-label="건물 프로필" data-testid="profile-switch" data-profile={active}>
+      {(Object.keys(PROFILES) as ProfileId[]).map((id) => (
+        <button
+          key={id}
+          role="tab"
+          aria-selected={active === id}
+          onClick={() => switchProfile(id)}
+          title={`${PROFILES[id].label} · 통신 노드 ${PROFILES[id].nodes}개 · 링크 ${PROFILES[id].links}개`}
+          data-testid={`profile-${id}`}
+        >
+          {PROFILES[id].short}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function useNow(intervalMs = 1000) {
   const [now, setNow] = useState(Date.now());
@@ -64,6 +86,7 @@ export function TopBar() {
         <span className="text-[15px] font-semibold tracking-wide text-ink">EXIT-LINK</span>
         <span className="hidden font-mono text-[10px] tracking-[0.2em] text-ink-3 xl:inline">COMMAND CENTER</span>
       </div>
+      <ProfileSwitch />
 
       <div className="hidden min-w-0 items-center gap-2 whitespace-nowrap md:flex" data-testid="topbar-scenario">
         <span className="shrink-0 text-2xs uppercase tracking-[0.08em] text-ink-3">시나리오</span>

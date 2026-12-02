@@ -5,6 +5,7 @@ import { useApp } from '@/store/store';
 import { useActiveScenario, useNetworkDerived } from '@/store/selectors';
 import { timeOf } from '@/domain/format';
 import { STRATA } from '@/domain/study';
+import { profileInfo } from '@/domain/profile';
 import { loadManifest, loadReplayCase } from '@/domain/replayEngine';
 import { caseFacts, type CaseFacts } from '@/ui/overview/recordedCases';
 import { HudTile, type HudTone } from '@/ui/twin/HudTile';
@@ -220,7 +221,7 @@ export function DisabledNotice({ env }: { env: Env }) {
         <button type="button" onClick={() => document.getElementById('lab-sec-recorded')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="lift inline-flex h-9 items-center gap-1.5 rounded-full border border-[#A9C7FF]/35 bg-[#A9C7FF]/[0.08] px-3.5 text-[12.5px] text-[#DCE8FF]">
           <Archive size={13} /> 저장된 실험 기록
         </button>
-        <Link to="/twin?mode=replay&case=t010" className="lift inline-flex h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 text-[12.5px] text-ink">
+        <Link to={`/twin?mode=replay&case=${profileInfo().defaultCase}`} className="lift inline-flex h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 text-[12.5px] text-ink">
           REPLAY <ArrowRight size={13} />
         </Link>
       </div>
@@ -252,7 +253,7 @@ export function PublicReadOnlyNotice({ compact = false }: { compact?: boolean })
         <button type="button" onClick={() => document.getElementById('lab-sec-recorded')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="lift inline-flex h-9 items-center gap-1.5 rounded-full border border-[#A9C7FF]/35 bg-[#A9C7FF]/[0.08] px-3.5 text-[12.5px] text-[#DCE8FF]">
           <Archive size={13} /> 저장된 실험 기록
         </button>
-        <Link to="/twin?mode=replay&case=t010" className="lift inline-flex h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 text-[12.5px] text-ink">
+        <Link to={`/twin?mode=replay&case=${profileInfo().defaultCase}`} className="lift inline-flex h-9 items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 text-[12.5px] text-ink">
           REPLAY <ArrowRight size={13} />
         </Link>
       </div>
@@ -402,7 +403,7 @@ export function RecordedShortcuts() {
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[12px] text-ink-3">{f.id} · 저장된 기록</span>
                 <span className="flex gap-1.5">
-                  <Chip tone={f.method === 'Fixed' ? 'neutral' : 'action'}>{f.method}</Chip>
+                  <Chip tone={f.method === 'EXIT-LINK' ? 'action' : 'neutral'}>{f.method}</Chip>
                   <Chip>{strata.get(`${cond}/${timing ?? 'none'}`) ?? f.condition}</Chip>
                 </span>
               </div>

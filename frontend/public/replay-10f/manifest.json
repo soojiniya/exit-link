@@ -1,0 +1,68 @@
+{
+  "schema": "exit-link-replay-manifest-v1",
+  "profile": "10f",
+  "source": "data/measured/ten-floor/main-20261201",
+  "selection": "pre-registered main study, block 0 (repetition 0) cell of each listed stratum and method",
+  "cases": [
+    {
+      "id": "basic-t011",
+      "title": "정상 EXIT",
+      "description": "정상 · EXIT-LINK · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 3건",
+      "file": "basic-t011.json"
+    },
+    {
+      "id": "basic-t006",
+      "title": "단일 장애·전 EXIT",
+      "description": "단일 장애(전송 전) · EXIT-LINK · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 3건",
+      "file": "basic-t006.json"
+    },
+    {
+      "id": "basic-t007",
+      "title": "단일 장애·전 F+R",
+      "description": "단일 장애(전송 전) · Fixed+Retry · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 0건",
+      "file": "basic-t007.json"
+    },
+    {
+      "id": "basic-t009",
+      "title": "단일 장애·중 EXIT",
+      "description": "단일 장애(전송 중) · EXIT-LINK · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 3건",
+      "file": "basic-t009.json"
+    },
+    {
+      "id": "basic-t001",
+      "title": "연속 장애·전 EXIT",
+      "description": "연속 장애(전송 전) · EXIT-LINK · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 3건",
+      "file": "basic-t001.json"
+    },
+    {
+      "id": "basic-t013",
+      "title": "연속 장애·중 EXIT",
+      "description": "연속 장애(전송 중) · EXIT-LINK · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 3건",
+      "file": "basic-t013.json"
+    },
+    {
+      "id": "basic-t005",
+      "title": "경로 없음·전 EXIT",
+      "description": "경로 없음(전송 전) · EXIT-LINK · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 0건",
+      "file": "basic-t005.json"
+    },
+    {
+      "id": "basic-t003",
+      "title": "재시작·전 EXIT",
+      "description": "재시작(전송 전) · EXIT-LINK · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 3건",
+      "file": "basic-t003.json"
+    },
+    {
+      "id": "basic-t002",
+      "title": "재시작·전 F+R",
+      "description": "재시작(전송 전) · Fixed+Retry · 10층 본 실험 basic 블록 0 · 메시지 3건 중 ACK 2건",
+      "file": "basic-t002.json"
+    },
+    {
+      "id": "supplementary-t002",
+      "title": "재시작·전 F+R · 0.5초 대기",
+      "description": "재시작(전송 전) · Fixed+Retry · 10층 본 실험 supplementary 블록 0 · 메시지 3건 중 ACK 3건",
+      "file": "supplementary-t002.json"
+    }
+  ]
+}
