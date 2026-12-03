@@ -284,8 +284,10 @@ class Backend:
             return LocalCluster(directory, relay_delay=0)
         # 10f: the same EXIT-LINK node configuration as the pre-registered 10f study
         # (persistent Heartbeat, state_ttl 6 s, connect limit 0.3 s, relay delay 0, conservative retry).
-        from exit_link.experiments.ten_floor import TenFloorCluster
-        return TenFloorCluster(directory, "exit_link")
+        # LIVE only: readiness retries a slow/refused status reply within the same 15 s limit
+        # (api/live_readiness.py); the 10f study runner keeps TenFloorCluster unchanged.
+        from exit_link.api.live_readiness import LiveTenFloorCluster
+        return LiveTenFloorCluster(directory, "exit_link")
 
     async def abort_start(self, starter, action, error):
         """Join the start thread, then release every process it may have created."""
