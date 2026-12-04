@@ -6,14 +6,14 @@
 
 건물 안 통신 노드 일부가 멈추면 Heartbeat로 이를 감지하고, 대체 TCP 경로로 대피 안내 메시지를 다시 보내 목적지 노드의 ACK로 전달을 확인하는 연구·시연 프로젝트입니다. 3층(노드 6개) 연구로 시작해 10층(노드 20개)으로 확장했습니다.
 
-**[Live Demo (3층)](https://exit-link-mu.vercel.app/)** · [실험 결과](#6-실험-결과) · [독립 감사](#7-독립-감사-352셀) · [한계](#8-한계) · [실행 방법](#9-실행-방법) · [재현성 가이드](docs/submission-reproducibility.md)
+**[공개 데모 (3층·10층)](https://exit-link-mu.vercel.app/)** · [10층 Analytics (400셀)](https://exit-link-mu.vercel.app/analytics?profile=10f) · [10층 Analytics (352셀)](https://exit-link-mu.vercel.app/analytics?profile=10f&tfstudy=robust) · [실험 결과](#6-실험-결과) · [독립 감사](#7-독립-감사-352셀) · [한계](#8-한계) · [실행 방법](#9-실행-방법) · [재현성 가이드](docs/submission-reproducibility.md)
 
 ![10층 Digital Twin — 저장된 사례 basic-t006 재생: N10 장애 후 서쪽 축으로 우회해 ACK 수신](docs/images/10f-digital-twin.png)
 
 <sub>10층 Digital Twin · 저장된 사례 `basic-t006`(10층 본 실험 basic, 단일 장애·전송 전, EXIT-LINK) 재생 화면입니다. N10(빨간색) 장애 후 메시지 0이 N1 → N3 → N5 → N7 → N9 → N11 → N12 → … → N20 경로로 재전송되어 ACK를 받았습니다. 로컬 읽기 전용 10층 API에 연결한 상태에서 캡처했으며 실시간 측정이 아닌 저장된 기록입니다.</sub>
 
 > [!IMPORTANT]
-> **공개 데모는 현재 3층 버전이며 10층 확장 기능은 로컬 실행으로 확인 가능합니다.** 공개 사이트(`main` 브랜치)에는 10층 화면·10층 연구 결과가 배포되어 있지 않습니다. 10층 기능은 `feature/10-floor-expansion` 브랜치를 [로컬에서 실행](#9-실행-방법)해 확인합니다.
+> **공개 데모에서 3층·10층 프로필을 선택할 수 있습니다.** 10층 공개 화면은 저장된 실제 TCP 실험 기록을 REPLAY·CINEMATIC·STORY로 재생하고 400셀·352셀 연구 결과를 Analytics에 표시합니다. 실제 20노드 TCP LIVE와 장애 실험 제어는 [로컬 실행](#9-실행-방법) 전용입니다.
 
 > [!NOTE]
 > **연구용 프로토타입입니다.** 건물 배치와 위험 시나리오는 가상 데이터이며, 모든 통신 실험은 단일 Windows PC의 loopback(127.0.0.1) TCP 노드 프로세스로 수행했습니다. 실제 화재·재난 현장, 외부 네트워크, 대피 안전성을 검증한 시스템이 아닙니다.
@@ -24,7 +24,7 @@
 
 - `fair_retry_v1` 480셀: 같은 재시도 예산에서 전달 성공 **Fixed + Retry 270/720 → EXIT-LINK 493/720**
 
-**10층 (로컬 실행)** · 노드 20개 · 링크 28개(사다리형) · N1 → N20 · 두 연구는 서로 합산하지 않습니다
+**10층 (공개 기록 재생·로컬 LIVE)** · 노드 20개 · 링크 28개(사다리형) · N1 → N20 · 두 연구는 서로 합산하지 않습니다
 
 - `ten_floor_v1` 400셀: 단일·연속 장애 조건마다 **Fixed + Retry 0/60 → EXIT-LINK 60/60**
 - `ten_floor_robust_v1` 352셀: 더 강한 기준선 Reactive-Reroute와 **도착률이 같았고(249/261)**, 차이는 사전 장애 감지 시 **전달 시간 약 815–817 ms 단축**과 그 대가인 **Heartbeat 제어 트래픽**에서 나타났습니다
@@ -115,17 +115,19 @@ flowchart LR
         API3 -.-> DB
         API10 -.-> DB
     end
-    subgraph PUBLIC["공개 배포 (읽기 전용 · 3층)"]
-        V["Vercel<br/>React 빌드 + 저장된 REPLAY·연구 JSON"]
-        R["Render<br/>exit_link.public_app<br/>GET · Origin 제한 WebSocket"]
-        V -->|"HTTPS GET · WSS"| R
+    subgraph PUBLIC["공개 배포 (읽기 전용 · 3층/10층 선택)"]
+        V["Vercel<br/>3층·10층 React 화면"]
+        S["10층 정적 건물·REPLAY·연구 JSON"]
+        R["Render<br/>3층 exit_link.public_app<br/>GET · Origin 제한 WebSocket"]
+        V -->|"3층: HTTPS GET · WSS"| R
+        V -->|"10층: 정적 데이터"| S
     end
 ```
 
 - **한 API 프로세스는 한 프로필만 제공합니다.** 3층 API(기본 포트 8000)와 10층 API(`EXIT_LINK_PROFILE=10f`, 프론트엔드 기본 연결 포트 8010)는 별도 프로세스이며, 화면도 한 세션에 한 프로필만 봅니다. 3층 기록을 10층으로 표시하지 않습니다.
 - **LIVE TCP 노드와 실험 제어는 로컬 전용입니다.** 실험 제어는 기본 비활성화이며, 별도 활성화와 32자 이상 제어 토큰이 필요합니다.
 - **연구 실행기는 대시보드와 별개입니다.** `scripts/run_ten_floor.py`, `scripts/run_ten_floor_robust.py`가 셀마다 노드를 새로 띄우고 정리하며, 포트는 실행기가 다시 할당합니다.
-- **공개 배포**는 저장된 3층 결과만 보여 주며 TCP 노드와 실험 제어 라우트가 없습니다. `render.yaml`은 `public_app`을 실행합니다.
+- **공개 배포**는 3층 읽기 전용 API·저장 기록과 10층 정적 건물·저장 기록·연구 결과를 제공합니다. 10층 공개 화면은 API·WebSocket·방문자 localhost에 연결하지 않습니다. 공개 TCP 노드와 실험 제어 라우트는 없으며 `render.yaml`은 3층 `public_app`을 실행합니다.
 
 ### 기술 구성
 
@@ -135,7 +137,7 @@ flowchart LR
 | **Frontend** | React 18, TypeScript, Vite 8, Tailwind CSS, Three.js / React Three Fiber, React Flow, Recharts |
 | **검증** | pytest, 프론트엔드 타입·레이아웃·상태·연구 데이터·재생 검증 스크립트 |
 | **저장** | SQLite 이력(선택), 저장된 REPLAY JSON, 분석 JSON |
-| **배포** | Vercel(프론트엔드), Render(읽기 전용 API) — 3층만 |
+| **배포** | Vercel(3층·10층 프론트엔드와 10층 정적 기록), Render(3층 읽기 전용 API) |
 
 ## 4. 3층에서 10층으로
 
@@ -428,12 +430,11 @@ EXIT-LINK의 장점이 **Heartbeat 사전 정보**에서 오는지, **실패 후
 
 ## 9. 실행 방법
 
-Windows PowerShell에서 **프로젝트 루트**에서 실행합니다. Python 3.12와 Node.js **20.19.0 이상(20 계열) 또는 22.12.0 이상**이 필요합니다(Vite 8의 `engines`; Node 21은 지원 범위 밖입니다). 10층 기능은 `feature/10-floor-expansion` 브랜치에 있습니다.
+Windows PowerShell에서 **프로젝트 루트**에서 실행합니다. Python 3.12와 Node.js **20.19.0 이상(20 계열) 또는 22.12.0 이상**이 필요합니다(Vite 8의 `engines`; Node 21은 지원 범위 밖입니다). 3층·10층 프로필은 현재 `main`에 포함되어 있습니다.
 
 ```powershell
 git clone https://github.com/soojiniya/exit-link.git
 cd exit-link
-git checkout feature/10-floor-expansion   # 10층 기능. 3층만 볼 때는 생략(main)
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.lock.txt
 .\.venv\Scripts\python.exe -m pip install --no-deps -e .
@@ -500,7 +501,7 @@ npm run build
 
 ### 공개 웹 데모 관련 안내
 
-공개 Vercel 사이트(3층)는 저장된 REPLAY·CINEMATIC·연구 결과와 Render의 **읽기 전용** API를 사용합니다. LIVE TCP 노드와 Simulation Lab의 장애 제어는 로컬 실험 환경에서만 동작하며 공개 배포에서 제공하지 않습니다. 실험 제어 토큰을 웹 빌드에 포함하지 않습니다. `render.yaml`은 `public_app.py`를 실행하며, Render에서 정확한 HTTPS Origin 환경변수를 별도로 설정해야 합니다. 설정·검증 절차는 [제출 재현성 가이드](docs/submission-reproducibility.md)에 있습니다.
+공개 Vercel 사이트에서 3층·10층 프로필을 선택할 수 있습니다. 3층은 저장된 REPLAY·CINEMATIC·연구 결과와 Render의 **읽기 전용** API를 사용합니다. 10층은 정적 건물 데이터와 저장된 실험 기록으로 REPLAY·CINEMATIC·STORY 및 Analytics(400셀·352셀)를 제공하며 공개 화면에서 API·WebSocket·방문자 localhost에 연결하지 않습니다. 실제 TCP LIVE 노드와 Simulation Lab의 장애 제어는 로컬 실험 환경에서만 동작합니다. 실험 제어 토큰을 웹 빌드에 포함하지 않습니다. `render.yaml`은 3층 `public_app.py`를 실행하며, Render에서 정확한 HTTPS Origin 환경변수를 별도로 설정해야 합니다. 설정·검증 절차는 [제출 재현성 가이드](docs/submission-reproducibility.md)에 있습니다.
 
 ## 10. 검증 기록
 
