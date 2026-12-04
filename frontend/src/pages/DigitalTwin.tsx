@@ -15,7 +15,9 @@ import { CinematicCaption, TwinReplayAside, TwinReplayDeck, TwinReplayHud, TwinR
 import { HudTile } from '@/ui/twin/HudTile';
 import type { DirectorShot } from '@/ui/replay/cinematicDirector';
 import { NARROW_QUERY, WIDE_QUERY, asideInnerClass, asideShellClass, matches, useMediaQuery } from '@/ui/useMediaQuery';
-import { isPublicDemo } from '@/domain/mode';
+import { isPublicDemo, isPublicTenFloor } from '@/domain/mode';
+import { LocalOnlyStage } from '@/ui/LocalOnlyNotice';
+import { profileInfo } from '@/domain/profile';
 
 const TwinCanvas = lazy(() => import('@/three/TwinCanvas').then((m) => ({ default: m.TwinCanvas })));
 
@@ -83,13 +85,17 @@ function TwinModeSwitch({ mode, onChange }: { mode: Mode; onChange: (m: Mode) =>
 export default function DigitalTwin() {
   const [params, setParams] = useSearchParams();
   const raw = params.get('mode');
-  const mode: Mode = raw === 'replay' || raw === 'cinematic' ? raw : 'live';
+  // 공개 10층은 저장된 기록이 기본(REPLAY)이며 LIVE 는 로컬 전용 안내로 대체합니다. 3층·로컬 실행은 기존대로 LIVE 가 기본입니다.
+  const publicTen = isPublicTenFloor();
+  const defaultMode: Mode = publicTen ? 'replay' : 'live';
+  const mode: Mode = raw === 'replay' || raw === 'cinematic' || raw === 'live' ? raw : defaultMode;
   const isReplay = mode !== 'live';
   const cinematic = mode === 'cinematic';
   const initialT = Number(params.get('t'));
   // REPLAY 상태는 공통 재생 엔진에서만 계산합니다. LIVE 에서는 아무것도 불러오지 않고 재생 루프도 돌지 않습니다.
-  const replay = useTwinReplay(isReplay, { caseId: params.get('case'), t: Number.isFinite(initialT) && params.has('t') ? initialT : null }, cinematic);
-  const setMode = (m: Mode) => setParams(m === 'live' ? {} : { mode: m }, { replace: true });
+  // 공개 10층: 사례를 지정하지 않으면 프로필 기본 사례(단일 장애 → 우회)부터 재생합니다. 3층은 기존대로입니다.
+  const replay = useTwinReplay(isReplay, { caseId: params.get('case') ?? (publicTen ? profileInfo().defaultCase : null), t: Number.isFinite(initialT) && params.has('t') ? initialT : null }, cinematic);
+  const setMode = (m: Mode) => setParams(m === defaultMode ? {} : { mode: m }, { replace: true });
 
   // ── CINEMATIC 카메라 연출 ──
   // 자동 연출: 기록 기반 샷(useTwinReplay.shot)을 따라감. 사용자가 직접 조작하거나 발표자 버튼을 누르면 꺼지고 우선권이 사용자에게 갑니다.
@@ -188,6 +194,8 @@ export default function DigitalTwin() {
       else if ((n.status === 'warn' || n.status === 'recovering') && floorAlert.get(f) !== 'fail') floorAlert.set(f, 'warn');
     }
   }
+
+  if (publicTen && mode === 'live') return <LocalOnlyStage modeSwitch={<TwinModeSwitch mode={mode} onChange={setMode} />} testId="twin-local-only" />;
 
   return (
     <div className="flex h-full min-h-0 flex-col lg:flex-row">

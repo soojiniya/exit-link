@@ -20,7 +20,9 @@
     "verify:replay": "tsx scripts/verify-replay.ts",
     "verify:ten-floor": "tsx scripts/verify-ten-floor.ts",
     "verify:ten-floor-source": "tsx scripts/verify-ten-floor.ts --source",
-    "verify": "npm run typecheck && npm run verify:layout && npm run verify:state && npm run verify:building-retry && npm run verify:public && npm run verify:responsive && npm run verify:ten-floor"
+    "verify:ten-floor-robust": "tsx scripts/verify-ten-floor-robust.ts",
+    "verify:ten-floor-robust-source": "tsx scripts/verify-ten-floor-robust.ts --source",
+    "verify": "npm run typecheck && npm run verify:layout && npm run verify:state && npm run verify:building-retry && npm run verify:public && npm run verify:responsive && npm run verify:ten-floor && npm run verify:ten-floor-robust"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.1.0",

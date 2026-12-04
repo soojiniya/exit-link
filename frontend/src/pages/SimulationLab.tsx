@@ -11,6 +11,7 @@ import { isPublicDemo } from '@/domain/mode';
 import { SourceBadge } from '@/ui/primitives';
 import { TenFloorDemo } from '@/ui/lab/TenFloorDemo';
 import { isTenFloor } from '@/domain/profile';
+import { LocalOnlyNotice } from '@/ui/LocalOnlyNotice';
 
 /**
  * Simulation Lab — Experiment Control Center.
@@ -128,6 +129,7 @@ function TenFloorLab({ env, readOnly }: { env: ReturnType<typeof useLabEnv>; rea
           </Link>
         </header>
 
+        {readOnly && <LocalOnlyNotice testId="lab-10f-local-only" detail="이 화면의 실험 단계·제어는 설명용으로만 표시되며, 저장된 기록은 아래와 REPLAY 에서 볼 수 있습니다." links={false} />}
         <TenFloorLabFlow env={env} />
         {readOnly ? <PublicReadOnlyNotice /> : <DisabledNotice env={env} />}
 

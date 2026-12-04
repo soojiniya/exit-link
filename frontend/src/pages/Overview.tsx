@@ -14,7 +14,10 @@ import { STRATA, pValue, pct, pctRange, pp, ppRange, rowOf, study, studyValid } 
 import { fair, fairValid } from '@/domain/fairRetry';
 import { tenFloor, tenFloorValid } from '@/domain/tenFloorStudy';
 import { isTenFloor, profileInfo } from '@/domain/profile';
+import { isPublicTenFloor } from '@/domain/mode';
+import { LocalOnlyNotice } from '@/ui/LocalOnlyNotice';
 import { TenFloorOverviewSummary } from '@/ui/study/TenFloorResults';
+import { TenFloorRobustNotice } from '@/ui/study/TenFloorRobustNotice';
 import { loadManifest, loadReplayCase } from '@/domain/replayEngine';
 import { caseFacts, type CaseFacts } from '@/ui/overview/recordedCases';
 import { CH, ChartCard, Legend, SimpleTable, TipBox, axisProps } from '@/ui/charts';
@@ -122,7 +125,12 @@ export default function Overview() {
             </div>
           </div>
 
-          {/* 현재 LIVE 연결 상태(요약) */}
+          {/* 현재 LIVE 연결 상태(요약) — 공개 10층은 관측하지 않으므로 로컬 전용 안내로 대체 */}
+          {isPublicTenFloor() ? (
+            <div className="ov-in" style={{ ['--d' as string]: '120ms' }}>
+              <LocalOnlyNotice testId="ov-live-summary-local-only" links={false} />
+            </div>
+          ) : (
           <div className="ov-in glass rounded-[24px] p-5" style={{ ['--d' as string]: '120ms' }} data-testid="ov-live-summary">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-[12px] font-medium uppercase tracking-[0.14em] text-ink-3">현재 연결 상태</span>
@@ -135,9 +143,16 @@ export default function Overview() {
               <SummaryRow icon={<Clock3 size={15} />} label="마지막 관측" value={network?.observed_at ? `${timeOf(network.observed_at)} · ${ago(network.observed_at, now)}` : '관측 기록 없음'} tone={network?.observed_at ? 'neutral' : 'idle'} />
             </dl>
           </div>
+          )}
         </section>
 
         {/* ── B. LIVE System Status ── */}
+        {isPublicTenFloor() ? (
+          <section aria-labelledby="ov-live" className="space-y-5" data-zone="live">
+            <ZoneHeader id="ov-live" kicker="LIVE" title="실시간 운영 상태 · 로컬 실행 전용" desc="실제 TCP 노드 20개를 관측하는 LIVE 는 공개 사이트에서 실행하지 않습니다. 아래 저장된 연구 결과와 실험 기록이 공개 화면의 내용입니다." tone="live" />
+            <LocalOnlyNotice testId="ov-live-local-only" />
+          </section>
+        ) : (
         <section aria-labelledby="ov-live" className="space-y-5" data-zone="live">
           <ZoneHeader
             id="ov-live"
@@ -301,6 +316,7 @@ export default function Overview() {
             </div>
           )}
         </section>
+        )}
 
         {/* ── C. RECORDED: 저장된 연구 결과 + 실험 기록 ── */}
         <div id="recorded" className="scroll-mt-6 space-y-16" data-zone="recorded">
@@ -344,6 +360,7 @@ function TenFloorResearch() {
         right={<Link to="/analytics" className="lift inline-flex items-center gap-1 rounded-full border border-ice/30 bg-ice/[0.07] px-3 py-1 text-[12px] text-ice hover:text-ink" data-testid="ov-link-10f">Analytics 에서 자세히 <ArrowUpRight size={12} /></Link>}
       />
       <TenFloorOverviewSummary />
+      <TenFloorRobustNotice testId="ov-tf-robust-notice" />
     </section>
   );
 }

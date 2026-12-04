@@ -5,6 +5,7 @@ import { loadManifest, loadReplayCase, nodeViewsAt, type ReplayCase, type Replay
 import { LadderMap } from '@/ui/tenfloor/LadderMap';
 import { TF_METHOD, TF_STRATA, tenFloor, tenFloorValid } from '@/domain/tenFloorStudy';
 import { pct } from '@/domain/study';
+import { TenFloorRobustNotice } from '@/ui/study/TenFloorRobustNotice';
 import type { NodeStatus } from '@/domain/network';
 
 /**
@@ -229,6 +230,7 @@ export default function TenFloorStory() {
           <p className="max-w-[80ch] text-[13px] leading-relaxed text-ink-3">
             1차 지표(6초 안 목적지 도착) · 기본 비교 320셀. 재시도 간격을 0.5초로 같게 한 재시작 보완 비교(80셀)에서는 두 방식 모두 100%였습니다. 장애 대상이 Fixed+Retry 고정 경로 위에 있는 조건이므로 조건별로만 해석합니다.
           </p>
+          <TenFloorRobustNotice testId="tf-story-robust-notice" />
           <Link to="/analytics" className="story-btn lift inline-flex items-center gap-2 rounded-full border border-ice/30 bg-ice/[0.07] px-4 py-2 text-[13px] text-ice hover:text-ink"><BarChart3 size={14} /> 10층 본 실험 자세히 <ArrowUpRight size={14} /></Link>
         </section>
       </div>

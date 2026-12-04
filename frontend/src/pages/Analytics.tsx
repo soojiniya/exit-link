@@ -13,8 +13,10 @@ import { FairRetryResults } from '@/ui/study/FairRetryResults';
 import { study } from '@/domain/study';
 import { fair } from '@/domain/fairRetry';
 import { cx } from '@/ui/primitives';
-import { TenFloorResults } from '@/ui/study/TenFloorResults';
+import { TenFloorStudies } from '@/ui/study/TenFloorStudies';
 import { isTenFloor } from '@/domain/profile';
+import { isPublicTenFloor } from '@/domain/mode';
+import { LocalOnlyNotice } from '@/ui/LocalOnlyNotice';
 
 /** RECORDED STUDY 안의 저장된 연구 두 개. 서로 다른 실행이며 수치를 합치지 않습니다. */
 type StudyKey = 'fair_retry_v1' | 'aligned_v3';
@@ -31,6 +33,18 @@ const DISP: Record<string, string> = { applied: '적용', stale: '이전 버전'
 const statText = (s: Stats | null) => (s ? `${ms(s.median)}` : '데이터 없음');
 const statSub = (s: Stats | null, unit = '건') => (s ? `n=${s.n}${unit === '건' ? '' : unit} · 최소 ${ms(s.min)} · 최대 ${ms(s.max)}` : '측정 표본 없음');
 const H = 210;
+
+/** 탭을 바꿔도 프로필(?profile=)과 10층 연구 선택(?tfstudy=)은 주소에 남깁니다. 3층 ?study= 는 기존처럼 초기화합니다. */
+const KEEP_PARAMS = ['profile', 'tfstudy'];
+function keepParams(params: URLSearchParams, extra: Record<string, string> = {}) {
+  const next = new URLSearchParams();
+  for (const k of KEEP_PARAMS) {
+    const v = params.get(k);
+    if (v !== null) next.set(k, v);
+  }
+  for (const [k, v] of Object.entries(extra)) next.set(k, v);
+  return next;
+}
 
 /**
  * Analytics — 두 영역을 탭으로 나눕니다.
@@ -53,15 +67,15 @@ export default function Analytics() {
             <p className="mt-2 max-w-[80ch] text-[13.5px] leading-relaxed text-ink-3">모든 수치는 실제 TCP 프로세스 로그와 전송 결과에서 계산한 값입니다. 표본이 없으면 0이 아니라 “데이터 없음”으로 표시합니다.</p>
           </div>
           <div className="seg" role="tablist" aria-label="Analytics 보기">
-            <button role="tab" aria-selected={tab === 'recorded'} onClick={() => setParams({}, { replace: true })} data-testid="tab-recorded">
+            <button role="tab" aria-selected={tab === 'recorded'} onClick={() => setParams(keepParams(params), { replace: true })} data-testid="tab-recorded">
               <Archive size={13} className="mr-1 inline" /> RECORDED STUDY
             </button>
-            <button role="tab" aria-selected={tab === 'live'} onClick={() => setParams({ tab: 'live' }, { replace: true })} data-testid="tab-live">
+            <button role="tab" aria-selected={tab === 'live'} onClick={() => setParams(keepParams(params, { tab: 'live' }), { replace: true })} data-testid="tab-live">
               <span className={cx('mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle', liveCount ? 'bg-ok shadow-[0_0_8px_rgba(63,194,138,0.9)]' : 'bg-ink-3')} /> LIVE ANALYTICS
             </button>
           </div>
         </header>
-        <div key={tab} className="page-enter">{tab === 'recorded' ? (isTenFloor() ? <TenFloorResults /> : <RecordedStudies />) : <LiveAnalytics />}</div>
+        <div key={tab} className="page-enter">{tab === 'recorded' ? (isTenFloor() ? <TenFloorStudies /> : <RecordedStudies />) : isPublicTenFloor() ? <LocalOnlyNotice testId="an-live-local-only" detail="LIVE ANALYTICS 는 로컬 LIVE 실행 중 받은 기록만 집계합니다. 10층 연구 결과는 RECORDED STUDY 에 있습니다." /> : <LiveAnalytics />}</div>
       </div>
     </div>
   );

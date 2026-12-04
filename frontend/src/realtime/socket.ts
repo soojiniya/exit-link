@@ -2,7 +2,9 @@ import type { ServerFrame } from '@contracts';
 import { call, WS_URL } from '@/api/client';
 import { useApp } from '@/store/store';
 import type { Snapshot, StreamEvent } from '@/store/types';
-import { isPublicDemo } from '@/domain/mode';
+import { isPublicDemo, isPublicTenFloor } from '@/domain/mode';
+import { currentProfile, profileInfo, profileOfBuilding } from '@/domain/profile';
+import type { BuildingView } from '@contracts';
 
 /**
  * WebSocket 스트림 처리 (docs/stage-5-api-guide.md "WebSocket 이벤트 계약").
@@ -32,6 +34,8 @@ class EventStream {
   private drainTimer: number | null = null;
 
   start() {
+    // 공개 10층은 저장된 기록만 씁니다: WebSocket 을 열지 않습니다(LIVE 는 로컬 실행 전용).
+    if (isPublicTenFloor()) return;
     this.stopped = false;
     this.connect();
   }
@@ -191,6 +195,37 @@ export const eventStream = new EventStream();
 type BuildingLoad = { controller: AbortController | null; timer: number | null };
 let buildingLoad: BuildingLoad | null = null;
 
+/**
+ * 받은 건물이 다른 프로필의 건물이면 오류 문구를 돌려줍니다(예: 10층 화면에 3층 건물이 표시되지 않게).
+ * 알려진 두 건물 ID(3층·10층)만 비교하며, 같은 프로필이면 null 입니다.
+ */
+export function buildingProfileError(building: BuildingView | null | undefined): string | null {
+  const id = (building as { building?: { building_id?: string } } | null | undefined)?.building?.building_id;
+  const owner = profileOfBuilding(id);
+  if (!owner || owner === currentProfile()) return null;
+  return `건물 데이터의 프로필이 맞지 않아 표시하지 않습니다: ${profileInfo().short} 화면에 ${id} 를 받았습니다(필요: ${profileInfo().buildingId})`;
+}
+
+/**
+ * 공개 10층: 백엔드 building_view() 로 만든 정적 JSON 을 불러옵니다(API 요청 없음).
+ * 파일은 scripts/export_public_building.py 가 생성하고 tests/test_public_building_10f.py 가 백엔드 결과와 대조합니다.
+ */
+export function loadStaticBuilding(): () => void {
+  let cancelled = false;
+  void import('@/data/building/building10f')
+    .then(({ BUILDING_10F }) => {
+      if (cancelled) return;
+      const err = buildingProfileError(BUILDING_10F);
+      useApp.getState().setBuilding(err ? null : BUILDING_10F, err);
+    })
+    .catch((e: unknown) => {
+      if (!cancelled) useApp.getState().setBuilding(null, `저장된 10층 건물 데이터를 불러오지 못했습니다: ${(e as Error).message}`);
+    });
+  return () => {
+    cancelled = true;
+  };
+}
+
 /** 한 화면 세션에 한 요청·한 재시도 타이머만 허용합니다. 반환값은 effect cleanup에서 호출합니다. */
 export function loadBuilding(): () => void {
   if (buildingLoad) stopBuildingLoad(buildingLoad);
@@ -203,7 +238,11 @@ export function loadBuilding(): () => void {
     session.controller = controller;
     try {
       const building = await call('GET /api/v1/building', {}, controller.signal);
-      if (buildingLoad === session && !controller.signal.aborted) useApp.getState().setBuilding(building, null);
+      if (buildingLoad === session && !controller.signal.aborted) {
+        // 다른 프로필의 건물은 표시하지 않습니다(다시 요청해도 바뀌지 않으므로 재시도하지 않음).
+        const mismatch = buildingProfileError(building);
+        useApp.getState().setBuilding(mismatch ? null : building, mismatch);
+      }
     } catch (e) {
       if (buildingLoad !== session || controller.signal.aborted) return;
       useApp.getState().setBuilding(null, (e as Error).message);

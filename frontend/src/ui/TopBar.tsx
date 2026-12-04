@@ -3,7 +3,7 @@ import { KeyRound, Lock, SlidersHorizontal } from 'lucide-react';
 import { useApp } from '@/store/store';
 import { ago } from '@/domain/format';
 import { Dot, cx } from './primitives';
-import { PUBLIC_READONLY_HINT, isPublicDemo } from '@/domain/mode';
+import { LOCAL_ONLY_10F_HINT, PUBLIC_READONLY_HINT, isPublicDemo, isPublicTenFloor } from '@/domain/mode';
 import type { ConnStatus } from '@/store/types';
 import { PROFILES, currentProfile, switchProfile, type ProfileId } from '@/domain/profile';
 
@@ -109,6 +109,13 @@ export function TopBar() {
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {isPublicTenFloor() ? (
+          // 공개 10층: WebSocket·TCP 관측을 하지 않으므로 관측 중처럼 보이는 상태 표시 대신 로컬 전용 안내를 둡니다.
+          <Pill title={LOCAL_ONLY_10F_HINT} label={LOCAL_ONLY_10F_HINT} dot={<Dot color="#6B727C" />} testId="topbar-local-only">
+            저장된 기록 · LIVE 로컬 전용
+          </Pill>
+        ) : (
+        <>
         <Pill title={connError ?? `WebSocket ${c.label}`} label={`WS ${c.label}`} dot={<Dot color={c.color} pulse={conn === 'open'} />}>
           WS {c.label}
         </Pill>
@@ -120,6 +127,8 @@ export function TopBar() {
           실험 {experiment ? experiment.status : '—'}
           {network && <span className="ml-2 font-mono text-ink-3">{network.configuration_source === 'owned_experiment' ? 'owned' : 'project'}</span>}
         </Pill>
+        </>
+        )}
         {publicDemo ? (
           // 공개 데모에는 제어 패널이 없습니다. 눌러도 아무 일도 없는 버튼 대신 읽기 전용 표시만 둡니다.
           <span

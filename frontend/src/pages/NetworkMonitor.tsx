@@ -10,7 +10,7 @@ import { ago, timeOf } from '@/domain/format';
 import { TopologyFlow } from '@/ui/network/TopologyFlow';
 import { NodeDetail } from '@/ui/network/NodeDetail';
 import { LiveSummary } from '@/ui/tenfloor/LiveSummary';
-import { isTenFloor } from '@/domain/profile';
+import { isTenFloor, profileInfo } from '@/domain/profile';
 import { FlowList, MessageHeader, RouteCompare, SequenceDiagram, StageTag } from '@/ui/network/MessagePanel';
 import { Dot, Empty, SourceBadge, cx } from '@/ui/primitives';
 import { FeedbackLine, needToken, useAction } from '@/ui/lab/useAction';
@@ -19,7 +19,8 @@ import { ReplayMonitor } from '@/ui/network/ReplayMonitor';
 import { FocusToggle, LegendCard, useBarBottom, useEscapeToExit } from '@/ui/network/NetworkHud';
 import { HudTile } from '@/ui/twin/HudTile';
 import { WIDE_QUERY, asideInnerClass, asideShellClass, matches, useMediaQuery } from '@/ui/useMediaQuery';
-import { PUBLIC_READONLY_HINT, isPublicDemo } from '@/domain/mode';
+import { PUBLIC_READONLY_HINT, isPublicDemo, isPublicTenFloor } from '@/domain/mode';
+import { LocalOnlyStage } from '@/ui/LocalOnlyNotice';
 
 const LEGEND: [string, string][] = [
   ['정상(up)', '#3FB27F'],
@@ -46,26 +47,32 @@ function ModeSwitch({ mode, onChange }: { mode: 'live' | 'replay'; onChange: (m:
  */
 export default function NetworkMonitor() {
   const [params, setParams] = useSearchParams();
-  const mode: 'live' | 'replay' = params.get('mode') === 'replay' ? 'replay' : 'live';
+  // 공개 10층은 REPLAY 가 기본이며 LIVE 는 로컬 전용 안내로 대체합니다. 3층·로컬 실행은 기존대로 LIVE 가 기본입니다.
+  const publicTen = isPublicTenFloor();
+  const defaultMode: 'live' | 'replay' = publicTen ? 'replay' : 'live';
+  const rawMode = params.get('mode');
+  const mode: 'live' | 'replay' = rawMode === 'replay' || rawMode === 'live' ? rawMode : defaultMode;
   const focus = params.get('view') === 'focus';
   const building = useApp((s) => s.building);
   const places = useMemo(() => new Map<string, Place>((building?.building.nodes ?? []).map((n) => [n.id, n])), [building]);
   const go = useCallback(
     (m: 'live' | 'replay', f: boolean) => {
       const next: Record<string, string> = {};
-      if (m === 'replay') next.mode = 'replay';
+      if (m !== defaultMode) next.mode = m;
       if (f) next.view = 'focus';
       setParams(next, { replace: true });
     },
-    [setParams],
+    [setParams, defaultMode],
   );
   const setFocus = useCallback((f: boolean) => go(mode, f), [go, mode]);
   const modeSwitch = <ModeSwitch mode={mode} onChange={(m) => go(m, focus)} />;
   // REPLAY 컴포넌트는 LIVE 화면과 따로 마운트되고, 모드 전환·화면 이동 시 언마운트되어 재생 루프가 정리됩니다.
   return (
     <div key={mode} className="page-enter h-full">
-      {mode === 'replay' ? (
-        <ReplayMonitor modeSwitch={modeSwitch} places={places} focus={focus} setFocus={setFocus} initialCase={params.get('case')} />
+      {publicTen && mode === 'live' ? (
+        <LocalOnlyStage modeSwitch={modeSwitch} testId="nm-local-only" />
+      ) : mode === 'replay' ? (
+        <ReplayMonitor modeSwitch={modeSwitch} places={places} focus={focus} setFocus={setFocus} initialCase={params.get('case') ?? (publicTen ? profileInfo().defaultCase : null)} />
       ) : (
         <LiveNetworkMonitor modeSwitch={modeSwitch} focus={focus} setFocus={setFocus} />
       )}
