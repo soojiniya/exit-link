@@ -5,6 +5,7 @@ import {
   Controls,
   EdgeLabelRenderer,
   Handle,
+  Panel,
   Position,
   ReactFlow,
   getStraightPath,
@@ -18,6 +19,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import type { Place, WsNetworkView } from '@contracts';
 import { layout } from '@/domain/layout';
+import { NARROW_QUERY, useMediaQuery } from '@/ui/useMediaQuery';
 import { NODE_STATUS_LABEL, STATUS_COLOR, type LinkState, type MessageFlow, type NodeState } from '@/domain/network';
 
 const LINK_COLOR = { ok: '#3FB27F', warn: '#E08A3C', fail: '#E5484D', unknown: '#565C64' } as const;
@@ -25,13 +27,21 @@ const NB_COLOR: Record<string, string> = { up: '#3FB27F', suspect: '#E08A3C', do
 const ACTION = '#7CC8FF';
 /** 층 간격 · 노드 카드 크기 · 서–동 폭(가상 배치 좌표를 이 폭으로 늘림). 층 배치·연결 관계는 바꾸지 않습니다. */
 const ROW = 196;
-const NODE_W = 200;
-const NODE_H = 90;
+const BASE_NODE_W = 200;
+const BASE_NODE_H = 90;
 const SPAN = 600;
+/**
+ * 층이 많은 건물(10층) 전용 크기: 카드는 ID·층·상태만 담아 작게, 층 간격도 줄입니다.
+ * 기본 시점은 20개 노드를 억지로 한 화면에 줄이지 않고 읽을 수 있는 배율(DENSE_MIN_ZOOM) 이상을 유지합니다.
+ */
+const DENSE = { ROW: 106, NODE_W: 204, NODE_H: 54 } as const;
+const DENSE_MIN_ZOOM = 0.8;
 const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 type TcpNodeData = {
   state: NodeState; place?: Place; port?: number; pid?: number; selected: boolean; inRoute: boolean; bypassed: boolean; note?: string;
+  /** 10층: ID·층·상태만 보이는 작은 카드 */
+  dense?: boolean;
   /** REPLAY: 반복 맥동 대신 고정 상태 링(기록에 없는 반복 효과를 만들지 않음) */
   steady?: boolean;
   /** REPLAY: 기록된 이벤트 직후의 짧은 강조(ACK 수신·장애 확인·도착), 진행률 0~1 */
@@ -70,7 +80,7 @@ type ReplayEdgeData = {
   /** 경로 전환 빛: 이 링크 위 진행률(0~1)과 방향(source→target 이면 true) */
   sweep?: { u: number; forward: boolean };
 };
-type BandData = { floor: number };
+type BandData = { floor: number; dense?: boolean };
 type LinkData = {
   link: LinkState;
   ab?: string;
@@ -83,6 +93,8 @@ type LinkData = {
   picked?: boolean;
   /** REPLAY 오버레이(있을 때만) */
   replay?: ReplayEdgeData;
+  /** 10층: 굵은 경로 선 · 정상(up) 이웃 판정 글자는 생략(의심·down·미관측만 표시) */
+  dense?: boolean;
 };
 
 const handleStyle = { top: '50%', left: '50%', opacity: 0, width: 1, height: 1, border: 0, minWidth: 0, minHeight: 0, transform: 'translate(-50%,-50%)' };
@@ -92,14 +104,15 @@ const TcpNode = memo(function TcpNode({ data }: NodeProps<Node<TcpNodeData>>) {
   const c = STATUS_COLOR[state.status];
   const alarm = state.status === 'fail' || state.status === 'warn' || state.status === 'recovering';
   const pulseColor = pulse?.kind === 'ack' ? '#3FB27F' : pulse?.kind === 'fault' ? '#E5484D' : ACTION;
+  if (data.dense) return <DenseTcpNode data={data} c={c} alarm={alarm} pulseColor={pulseColor} />;
   return (
     <div
       className="nm-node relative rounded-[16px] border px-3.5 py-2.5"
       data-status={state.status}
       data-selected={selected || undefined}
       style={{
-        width: NODE_W,
-        height: NODE_H,
+        width: BASE_NODE_W,
+        height: BASE_NODE_H,
         background: selected ? 'linear-gradient(180deg, rgba(34,48,72,0.97), rgba(14,21,33,0.97))' : 'linear-gradient(180deg, rgba(24,33,50,0.96), rgba(11,17,27,0.96))',
         borderColor: selected ? '#EEF2F8' : inRoute ? ACTION : alarm ? c : 'rgba(255,255,255,0.13)',
         boxShadow: selected
@@ -145,7 +158,51 @@ const TcpNode = memo(function TcpNode({ data }: NodeProps<Node<TcpNodeData>>) {
   );
 });
 
+/** 10층 노드 카드: ID · 층 · 상태 한 줄(위치·포트·PID 는 노드를 눌러 오른쪽 패널에서 확인) */
+function DenseTcpNode({ data, c, alarm, pulseColor }: { data: TcpNodeData; c: string; alarm: boolean; pulseColor: string }) {
+  const { state, place, selected, inRoute, bypassed, steady, pulse } = data;
+  return (
+    <div
+      className="nm-node relative flex items-center justify-between gap-2 rounded-[14px] border px-3"
+      data-status={state.status}
+      data-selected={selected || undefined}
+      data-dense="1"
+      title={`${state.id} · ${place?.label ?? state.locationId} · ${steady && state.status === 'unknown' ? '저장 기록에 상태 없음(REPLAY · 정상으로 단정하지 않음)' : NODE_STATUS_LABEL[state.status]}`}
+      style={{
+        width: DENSE.NODE_W,
+        height: DENSE.NODE_H,
+        background: selected ? 'linear-gradient(180deg, rgba(34,48,72,0.97), rgba(14,21,33,0.97))' : 'linear-gradient(180deg, rgba(24,33,50,0.96), rgba(11,17,27,0.96))',
+        borderWidth: inRoute || alarm || selected ? 2 : 1,
+        borderColor: selected ? '#EEF2F8' : alarm ? c : inRoute ? ACTION : 'rgba(255,255,255,0.13)',
+        boxShadow: alarm ? `0 0 24px -6px ${c}` : inRoute ? `0 0 22px -8px ${ACTION}` : 'inset 0 1px 0 rgba(255,255,255,0.08)',
+      }}
+    >
+      {alarm && <span className={`pointer-events-none absolute -inset-[5px] rounded-[18px] border ${steady ? '' : 'animate-pulse'}`} style={{ borderColor: `${c}99` }} />}
+      {pulse && pulse.progress < 1 && (
+        <span aria-hidden data-node-pulse={pulse.kind} className="pointer-events-none absolute -inset-[6px] rounded-[19px] border-2" style={{ borderColor: pulseColor, opacity: 1 - pulse.progress, boxShadow: `0 0 22px ${pulseColor}` }} />
+      )}
+      <Handle type="target" position={Position.Top} style={handleStyle} isConnectable={false} />
+      <Handle type="source" position={Position.Top} style={handleStyle} isConnectable={false} />
+      <span className="flex items-center gap-2">
+        <span className="h-3 w-3 rounded-full" style={{ background: c, boxShadow: state.status === 'unknown' || state.status === 'offline' ? undefined : `0 0 8px ${c}` }} />
+        <span className="font-mono text-[22px] font-semibold leading-none text-ink">{state.id}</span>
+        {place && <span className="font-mono text-[13px] text-ink-3">{place.floor}F</span>}
+      </span>
+      <span className="rounded-full px-2.5 py-[2px] text-[14.5px] font-semibold" style={{ color: state.status === 'ok' ? '#7CE0B2' : c, background: `${c}24` }}>
+        {bypassed && state.status !== 'fail' ? '우회됨' : steady && state.status === 'unknown' ? '기록 없음' : NODE_STATUS_LABEL[state.status]}
+      </span>
+    </div>
+  );
+}
+
 const FloorBand = memo(function FloorBand({ data }: NodeProps<Node<BandData>>) {
+  if (data.dense) {
+    return (
+      <div className="nm-band h-full w-full rounded-[18px] border border-white/[0.08] bg-gradient-to-r from-white/[0.035] to-white/[0.012]">
+        <span className="absolute left-5 top-1/2 -translate-y-1/2 font-mono text-[26px] font-light leading-none tracking-[-0.03em] text-white/[0.42]">{data.floor}F</span>
+      </div>
+    );
+  }
   return (
     <div className="nm-band h-full w-full rounded-[22px] border border-white/[0.08] bg-gradient-to-r from-white/[0.035] to-white/[0.012] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
       <span className="absolute left-6 top-1/2 -translate-y-1/2 font-light leading-none tracking-[-0.04em] text-white/[0.30]">
@@ -179,16 +236,16 @@ function packetAnim(hop: NonNullable<LinkData['hop']>, path: string, color: stri
 const REPLAY_COLOR = { data: ACTION, ack: '#3FB27F', fail: '#E5484D', wait: '#E08A3C' } as const;
 
 /** 노드 카드에 가리지 않는 링크 구간(0~1) 안에서의 위치 */
-function visibleFrac(sx: number, sy: number, tx: number, ty: number) {
+function visibleFrac(sx: number, sy: number, tx: number, ty: number, w = BASE_NODE_W, h = BASE_NODE_H) {
   const dx = Math.abs(tx - sx) || 1e-6;
   const dy = Math.abs(ty - sy) || 1e-6;
   const len = Math.hypot(tx - sx, ty - sy) || 1;
-  const toEdge = Math.min((NODE_W / 2 + 8) / dx, (NODE_H / 2 + 8) / dy) * len;
+  const toEdge = Math.min((w / 2 + 8) / dx, (h / 2 + 8) / dy) * len;
   return Math.min(0.45, toEdge / len);
 }
 
-function ReplayEdgeLayer({ source, sourceX, sourceY, targetX, targetY, r }: { source: string; sourceX: number; sourceY: number; targetX: number; targetY: number; r: ReplayEdgeData }) {
-  const e = visibleFrac(sourceX, sourceY, targetX, targetY);
+function ReplayEdgeLayer({ source, sourceX, sourceY, targetX, targetY, r, dense }: { source: string; sourceX: number; sourceY: number; targetX: number; targetY: number; r: ReplayEdgeData; dense?: boolean }) {
+  const e = dense ? visibleFrac(sourceX, sourceY, targetX, targetY, DENSE.NODE_W, DENSE.NODE_H) : visibleFrac(sourceX, sourceY, targetX, targetY);
   const at = (from: string, f: number) => {
     const g = from === source ? f : 1 - f;
     return [sourceX + (targetX - sourceX) * g, sourceY + (targetY - sourceY) * g] as const;
@@ -284,23 +341,24 @@ const LinkEdge = memo(function LinkEdge({ id, source, sourceX, sourceY, targetX,
   const ly = (t: number) => sourceY + (targetY - sourceY) * t;
   return (
     <>
-      <BaseEdge id={id} path={path} style={{ stroke: col, strokeWidth: link.status === 'fail' ? 3 : 2.4, strokeDasharray: link.status === 'fail' || link.status === 'unknown' ? '7 6' : undefined, opacity: active ? 0.35 : link.status === 'unknown' ? 0.6 : 0.9 }} />
+      <BaseEdge id={id} path={path} style={{ stroke: col, strokeWidth: link.status === 'fail' ? (data.dense ? 3.5 : 3) : data.dense ? 2.8 : 2.4, strokeDasharray: link.status === 'fail' || link.status === 'unknown' ? '7 6' : undefined, opacity: active ? 0.35 : link.status === 'unknown' ? 0.6 : 0.9 }} />
       {data.picked && <path d={path} fill="none" stroke="#EEF2F8" strokeWidth={11} strokeLinecap="round" opacity={0.16} data-link-picked="1" />}
-      {previous && <path d={path} fill="none" stroke="#E5484D" strokeWidth={3} strokeDasharray="4 5" opacity={0.9} />}
-      {active && <path d={path} fill="none" stroke={ACTION} strokeWidth={4} strokeDasharray="10 6" style={{ animation: 'flow-dash 0.8s linear infinite' }} />}
+      {previous && <path d={path} fill="none" stroke="#E5484D" strokeWidth={data.dense ? 5 : 3} strokeDasharray={data.dense ? '6 6' : '4 5'} opacity={0.9} data-route-previous="1" />}
+      {active && data.dense && <path d={path} fill="none" stroke={ACTION} strokeWidth={10} strokeLinecap="round" opacity={0.18} />}
+      {active && <path d={path} fill="none" stroke={ACTION} strokeWidth={data.dense ? 6 : 4} strokeDasharray="10 6" style={{ animation: 'flow-dash 0.8s linear infinite' }} data-route-active="1" />}
       {hop && packetAnim(hop, path, hop.failed ? '#E5484D' : ACTION, false)}
       {hop && hop.acked && packetAnim(hop, path, '#3FB27F', true)}
-      {data.replay && <ReplayEdgeLayer source={source} sourceX={sourceX} sourceY={sourceY} targetX={targetX} targetY={targetY} r={data.replay} />}
+      {data.replay && <ReplayEdgeLayer source={source} sourceX={sourceX} sourceY={sourceY} targetX={targetX} targetY={targetY} r={data.replay} dense={data.dense} />}
       <EdgeLabelRenderer>
         {[
           { t: 0.27, s: ab, title: `${link.a}가 본 ${link.b}` },
           { t: 0.73, s: ba, title: `${link.b}가 본 ${link.a}` },
         ].map(({ t, s, title }) =>
-          s ? (
+          s && !(data.dense && s === 'up') ? (
             <div
               key={t}
               title={title}
-              className="nodrag nopan pointer-events-auto absolute rounded-md border bg-[#121820] px-1.5 font-mono text-[10px] leading-[16px]"
+              className={`nodrag nopan pointer-events-auto absolute rounded-md border bg-[#121820] px-1.5 font-mono ${data.dense ? 'text-[12px] font-semibold leading-[18px]' : 'text-[10px] leading-[16px]'}`}
               style={{ transform: `translate(-50%,-50%) translate(${lx(t)}px,${ly(t)}px)`, color: NB_COLOR[s] ?? '#6B727C', borderColor: `${NB_COLOR[s] ?? '#6B727C'}55` }}
             >
               {s}
@@ -337,26 +395,38 @@ export interface TopologyFlowProps {
    * 연결 관계(links)는 그대로이며, 위치는 층·좌표를 의미하지 않습니다.
    */
   unplaced?: boolean;
+  /**
+   * (10층 /replay) 기본 시점을 항상 1F~10F 전체로 맞춤(읽기 배율 하한 없이). 층 레일로 특정 층을 크게 볼 수 있습니다.
+   * 넘기지 않으면(LIVE·Network REPLAY) 기존 동작 그대로입니다.
+   */
+  fitAll?: boolean;
 }
 
 /** 통신 토폴로지. 노드 위치는 3D와 같은 가상 배치(서/동 × 층)를 따릅니다. */
-export function TopologyFlow({ topology, network, nodes, links, places, pids, flow, selected, onSelect, replay, selectedLink, onSelectLink, unplaced }: TopologyFlowProps) {
+export function TopologyFlow({ topology, network, nodes, links, places, pids, flow, selected, onSelect, replay, selectedLink, onSelectLink, unplaced, fitAll }: TopologyFlowProps) {
   const floors = useMemo(() => (unplaced ? [] : [...new Set(topology.nodes.map((n) => places.get(n.location_id)?.floor ?? 1))].sort((a, b) => b - a)), [topology, places, unplaced]);
+  // 10층(층 6개 이상): 작은 카드·좁은 층 간격 · 층 이동 레일 · 읽을 수 있는 기본 배율. 3층은 기존 크기 그대로.
+  const dense = !unplaced && floors.length > 5;
+  const row = dense ? DENSE.ROW : ROW;
+  // 노드 카드 크기(3층 = 기존 BASE 크기, 10층 = DENSE). 아래 measured·width·height 는 항상 이 고정값입니다.
+  const NODE_W = dense ? DENSE.NODE_W : BASE_NODE_W;
+  const NODE_H = dense ? DENSE.NODE_H : BASE_NODE_H;
   const xs = topology.nodes.map((n) => layout.places[n.location_id]?.position[0] ?? 0);
   const minX = Math.min(...xs);
   const maxX = Math.max(...xs);
   const X = (x: number) => ((x - minX) / Math.max(1, maxX - minX)) * SPAN;
-  const Y = (f: number) => floors.indexOf(f) * ROW;
+  const Y = (f: number) => floors.indexOf(f) * row;
 
   // ── 기본 토폴로지(위치·크기): 재생 시각과 무관하게 고정 ──────────────────────
   // React Flow 12 는 새 노드 객체에 measured 가 없으면 측정값·핸들 위치를 지우고 다시 잽니다(adoptUserNodes).
   // 재생 중에는 매 프레임 새 객체가 오므로 재측정이 끝나기 전에 또 지워져 노드가 숨겨지고(visibility:hidden) 엣지가 그려지지 않았습니다.
   // 노드 크기는 고정값이므로 width·height·measured 를 항상 넣어 재측정 없이 그대로 유지합니다.
   const BAND_W = SPAN + NODE_W + 210;
-  const BAND_H = NODE_H + 72;
+  const BAND_H = dense ? NODE_H + 36 : NODE_H + 72;
+  const BAND_Y = dense ? 18 : 36;
   const base = useMemo(() => {
     const bands: Node<BandData>[] = floors.map((f) => ({
-      id: `band-${f}`, type: 'band', position: { x: -150, y: Y(f) - 36 }, data: { floor: f }, draggable: false, selectable: false, focusable: false, zIndex: -1,
+      id: `band-${f}`, type: 'band', position: { x: -150, y: Y(f) - BAND_Y }, data: { floor: f, dense }, draggable: false, selectable: false, focusable: false, zIndex: -1,
       width: BAND_W, height: BAND_H, measured: { width: BAND_W, height: BAND_H }, style: { width: BAND_W, height: BAND_H },
     }));
     const shells = new Map<string, { position: { x: number; y: number }; place?: Place; port?: number }>();
@@ -389,7 +459,7 @@ export function TopologyFlow({ topology, network, nodes, links, places, pids, fl
         height: NODE_H,
         measured: { width: NODE_W, height: NODE_H },
         data: {
-          state: s, place: sh.place, port: sh.port, pid: pids.get(s.id), selected: selected === s.id, inRoute: !!route?.includes(s.id), bypassed: bypassed.has(s.id), note: replay?.nodeNote(s.id),
+          state: s, place: sh.place, port: sh.port, pid: pids.get(s.id), selected: selected === s.id, inRoute: !!route?.includes(s.id), bypassed: bypassed.has(s.id), note: replay?.nodeNote(s.id), dense,
           steady: !!replay,
           pulse: pulse.get(s.id) ? { kind: pulse.get(s.id)!.kind, progress: pulse.get(s.id)!.progress } : undefined,
         },
@@ -444,10 +514,38 @@ export function TopologyFlow({ topology, network, nodes, links, places, pids, fl
               : undefined,
           replay: rr,
           picked: !!selectedLink && (selectedLink === `${l.a}-${l.b}` || selectedLink === `${l.b}-${l.a}`),
+          dense,
         },
       };
     });
-  }, [links, network, flow, replay, selectedLink]);
+  }, [links, network, flow, replay, selectedLink, dense]);
+
+  // 10층 층 레일: 층별 장애·의심 노드와 현재 경로가 지나는 층
+  const floorInfo = useMemo(() => {
+    const m = new Map<number, { fail: string[]; warn: string[]; route: boolean }>();
+    if (!dense) return m;
+    const route = new Set(flow?.route ?? replay?.route ?? []);
+    for (const s of nodes) {
+      const f = base.shells.get(s.id)?.place?.floor;
+      if (f === undefined) continue;
+      const e = m.get(f) ?? { fail: [], warn: [], route: false };
+      if (s.status === 'fail') e.fail.push(s.id);
+      else if (s.status === 'warn' || s.status === 'recovering') e.warn.push(s.id);
+      if (route.has(s.id)) e.route = true;
+      m.set(f, e);
+    }
+    return m;
+  }, [dense, nodes, base, flow, replay]);
+  const bandBox = (fs: number[]) => {
+    const ys = fs.map((f) => Y(f));
+    return { x: -150, y: Math.min(...ys) - BAND_Y, width: BAND_W, height: Math.max(...ys) - Math.min(...ys) + BAND_H };
+  };
+  const interest = (): number[] => {
+    const faults = [...floorInfo].filter(([, v]) => v.fail.length || v.warn.length).map(([f]) => f);
+    if (faults.length) return faults;
+    const sf = selected ? base.shells.get(selected)?.place?.floor : undefined;
+    return sf !== undefined ? [sf] : [];
+  };
 
   return (
     <ReactFlow
@@ -458,7 +556,7 @@ export function TopologyFlow({ topology, network, nodes, links, places, pids, fl
       colorMode="dark"
       fitView
       fitViewOptions={{ padding: 0.06 }}
-      minZoom={0.35}
+      minZoom={dense ? 0.15 : 0.35}
       maxZoom={2.2}
       nodesConnectable={false}
       elementsSelectable
@@ -469,7 +567,14 @@ export function TopologyFlow({ topology, network, nodes, links, places, pids, fl
     >
       <Background color="#2a2e33" bgColor="transparent" gap={22} size={1} />
       <Controls showInteractive={false} position="bottom-right" />
-      <AutoFit signature={`${floors.join(',')}|${nodes.length}|${unplaced ? 'u' : 'p'}`} />
+      {dense ? (
+        <>
+          <DenseFit signature={`${floors.join(',')}|${nodes.length}`} all={bandBox(floors)} focus={() => { const f = interest(); return f.length ? bandBox(f) : null; }} fitAll={fitAll} />
+          <FloorRail floors={floors} info={floorInfo} box={bandBox} colsWidth={SPAN + NODE_W} />
+        </>
+      ) : (
+        <AutoFit signature={`${floors.join(',')}|${nodes.length}|${unplaced ? 'u' : 'p'}`} />
+      )}
     </ReactFlow>
   );
 }
@@ -488,4 +593,87 @@ function AutoFit({ signature }: { signature: string }) {
     return () => window.clearTimeout(id);
   }, [w, h, signature]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/**
+ * (10층) 기본 시점: 전체가 읽을 수 있는 배율(DENSE_MIN_ZOOM 이상)로 들어오면 전체를, 아니면 그 배율로
+ * 장애 층(없으면 선택 노드 층, 없으면 건물 가운데)을 가운데에 둡니다. 화면 크기·층 구성이 바뀔 때만 다시 맞추며,
+ * 장애가 새로 생겨도 사용자가 옮긴 시점은 건드리지 않습니다.
+ */
+function DenseFit({ signature, all, focus, fitAll: fitAllProp }: { signature: string; all: Box; focus: () => Box | null; fitAll?: boolean }) {
+  const rf = useReactFlow();
+  const w = useStore((s) => s.width);
+  const h = useStore((s) => s.height);
+  useEffect(() => {
+    if (!w || !h) return;
+    const id = window.setTimeout(() => {
+      const pad = 1.08;
+      const fitAllFlag = !!fitAllProp;
+      const fitAll = Math.min(w / (all.width * pad), h / (all.height * pad));
+      const duration = reducedMotion() ? 0 : 450;
+      if (fitAllFlag || fitAll >= DENSE_MIN_ZOOM) { void rf.fitBounds(all, { padding: fitAllFlag ? 0.02 : 0.04, duration }); return; }
+      const zoom = Math.min(Math.max(DENSE_MIN_ZOOM, fitAll), w / (all.width * 1.02), 1.15);
+      const f = focus();
+      const cy = f ? f.y + f.height / 2 : all.y + all.height / 2;
+      void rf.setCenter(all.x + all.width / 2, cy, { zoom, duration });
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [w, h, signature]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+/** (10층) 층 이동 레일: 전체 · 장애 구간 · 층별 확대. 장애(빨강)·의심(주황)·현재 경로(파랑) 표시 */
+function FloorRail({ floors, info, box, colsWidth }: { floors: number[]; info: Map<number, { fail: string[]; warn: string[]; route: boolean }>; box: (fs: number[]) => Box; colsWidth: number }) {
+  const rf = useReactFlow();
+  // 휴대폰 폭: 왼쪽 위 LIVE 배지·층 띠를 가리지 않도록 오른쪽 위에 가로로 둠
+  const narrow = useMediaQuery(NARROW_QUERY);
+  const faults = [...info].filter(([, v]) => v.fail.length || v.warn.length).map(([f]) => f);
+  const duration = reducedMotion() ? 0 : 450;
+  const go = (fs: number[], maxZoom = 1.35) => {
+    if (!fs.length) return;
+    const lo = Math.min(...fs), hi = Math.max(...fs);
+    // 선택한 층(들) + 위·아래 한 층까지 보이도록
+    const around = floors.filter((f) => f >= lo - 1 && f <= hi + 1);
+    // 층 띠의 왼쪽 층 번호 여백은 빼고 노드 두 열만 맞춰 더 크게 확대(층 번호는 레일·띠에 그대로 보임)
+    const b = box(around);
+    // 왼쪽은 층 레일(약 70px)이 덮으므로 그만큼 여유를 둠
+    void rf.fitBounds({ x: -96, y: b.y, width: colsWidth + 112, height: b.height }, { padding: 0.04, duration, maxZoom } as Parameters<typeof rf.fitBounds>[1]);
+  };
+  const btn = 'flex h-7 min-w-[52px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-2 font-mono text-[13px] transition hover:bg-white/[0.08] hover:text-ink';
+  return (
+    <Panel position={narrow ? 'top-right' : 'top-left'} className={narrow ? '!m-2 !mt-12' : '!m-3'}>
+      <div className="glass-float flex max-w-[calc(100vw-150px)] flex-row gap-0.5 overflow-x-auto rounded-2xl p-1 text-ink-2 sm:max-w-none sm:flex-col sm:overflow-visible" role="group" aria-label="층 이동" data-testid="nm-floor-rail">
+        <button type="button" className={btn} onClick={() => void rf.fitBounds(box(floors), { padding: 0.04, duration })} title="전체 층 보기">전체</button>
+        <button
+          type="button"
+          className={`${btn} ${faults.length ? 'text-[#FF9EA1]' : 'opacity-40'}`}
+          disabled={!faults.length}
+          onClick={() => go(faults, 1.2)}
+          title={faults.length ? `장애·의심 구간 확대: ${faults.map((f) => `${f}F`).join(', ')}` : '장애·의심 노드 없음'}
+          data-testid="nm-rail-fault"
+        >
+          장애
+        </button>
+        <span aria-hidden className="mx-1 my-0.5 hidden h-px bg-white/10 sm:block" />
+        {floors.map((f) => {
+          const v = info.get(f);
+          const dot = v?.fail.length ? '#E5484D' : v?.warn.length ? '#E08A3C' : v?.route ? ACTION : null;
+          return (
+            <button
+              key={f}
+              type="button"
+              className={btn}
+              onClick={() => go([f])}
+              title={`${f}층 확대${v?.fail.length ? ` · 장애 ${v.fail.join(', ')}` : ''}${v?.warn.length ? ` · 의심 ${v.warn.join(', ')}` : ''}${v?.route ? ' · 현재 경로 통과' : ''}`}
+              data-testid={`nm-rail-${f}`}
+            >
+              {f}F{dot && <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: dot, boxShadow: v?.fail.length || v?.warn.length ? `0 0 6px ${dot}` : undefined }} />}
+            </button>
+          );
+        })}
+      </div>
+    </Panel>
+  );
 }

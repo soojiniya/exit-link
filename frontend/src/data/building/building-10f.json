@@ -1,0 +1,765 @@
+{
+ "building": {
+  "metadata": {
+   "schema_version": "1.0",
+   "data_origin": "simulation",
+   "description": "실제 평면도가 아닌 가상 10층 건물(10f 프로필). 1~3층은 3층 건물(building.json)과 같은 위치 ID·연결·거리이며, 4~10층은 같은 층 구조를 반복합니다. 출구는 1층 2개입니다. 모든 거리는 설계용 가정값이며 실제 측정값이 아닙니다."
+  },
+  "building_id": "SYNTHETIC_BUILDING_10F",
+  "floors": [
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10
+  ],
+  "nodes": [
+   {
+    "id": "F1_W",
+    "floor": 1,
+    "kind": "corridor",
+    "label": "1층 서쪽 복도"
+   },
+   {
+    "id": "F1_E",
+    "floor": 1,
+    "kind": "corridor",
+    "label": "1층 동쪽 복도"
+   },
+   {
+    "id": "F1_SW",
+    "floor": 1,
+    "kind": "stair",
+    "label": "1층 서쪽 계단참"
+   },
+   {
+    "id": "F1_SE",
+    "floor": 1,
+    "kind": "stair",
+    "label": "1층 동쪽 계단참"
+   },
+   {
+    "id": "F2_W",
+    "floor": 2,
+    "kind": "corridor",
+    "label": "2층 서쪽 복도"
+   },
+   {
+    "id": "F2_E",
+    "floor": 2,
+    "kind": "corridor",
+    "label": "2층 동쪽 복도"
+   },
+   {
+    "id": "F2_SW",
+    "floor": 2,
+    "kind": "stair",
+    "label": "2층 서쪽 계단참"
+   },
+   {
+    "id": "F2_SE",
+    "floor": 2,
+    "kind": "stair",
+    "label": "2층 동쪽 계단참"
+   },
+   {
+    "id": "F3_W",
+    "floor": 3,
+    "kind": "corridor",
+    "label": "3층 서쪽 복도"
+   },
+   {
+    "id": "F3_E",
+    "floor": 3,
+    "kind": "corridor",
+    "label": "3층 동쪽 복도"
+   },
+   {
+    "id": "F3_SW",
+    "floor": 3,
+    "kind": "stair",
+    "label": "3층 서쪽 계단참"
+   },
+   {
+    "id": "F3_SE",
+    "floor": 3,
+    "kind": "stair",
+    "label": "3층 동쪽 계단참"
+   },
+   {
+    "id": "F4_W",
+    "floor": 4,
+    "kind": "corridor",
+    "label": "4층 서쪽 복도"
+   },
+   {
+    "id": "F4_E",
+    "floor": 4,
+    "kind": "corridor",
+    "label": "4층 동쪽 복도"
+   },
+   {
+    "id": "F4_SW",
+    "floor": 4,
+    "kind": "stair",
+    "label": "4층 서쪽 계단참"
+   },
+   {
+    "id": "F4_SE",
+    "floor": 4,
+    "kind": "stair",
+    "label": "4층 동쪽 계단참"
+   },
+   {
+    "id": "F5_W",
+    "floor": 5,
+    "kind": "corridor",
+    "label": "5층 서쪽 복도"
+   },
+   {
+    "id": "F5_E",
+    "floor": 5,
+    "kind": "corridor",
+    "label": "5층 동쪽 복도"
+   },
+   {
+    "id": "F5_SW",
+    "floor": 5,
+    "kind": "stair",
+    "label": "5층 서쪽 계단참"
+   },
+   {
+    "id": "F5_SE",
+    "floor": 5,
+    "kind": "stair",
+    "label": "5층 동쪽 계단참"
+   },
+   {
+    "id": "F6_W",
+    "floor": 6,
+    "kind": "corridor",
+    "label": "6층 서쪽 복도"
+   },
+   {
+    "id": "F6_E",
+    "floor": 6,
+    "kind": "corridor",
+    "label": "6층 동쪽 복도"
+   },
+   {
+    "id": "F6_SW",
+    "floor": 6,
+    "kind": "stair",
+    "label": "6층 서쪽 계단참"
+   },
+   {
+    "id": "F6_SE",
+    "floor": 6,
+    "kind": "stair",
+    "label": "6층 동쪽 계단참"
+   },
+   {
+    "id": "F7_W",
+    "floor": 7,
+    "kind": "corridor",
+    "label": "7층 서쪽 복도"
+   },
+   {
+    "id": "F7_E",
+    "floor": 7,
+    "kind": "corridor",
+    "label": "7층 동쪽 복도"
+   },
+   {
+    "id": "F7_SW",
+    "floor": 7,
+    "kind": "stair",
+    "label": "7층 서쪽 계단참"
+   },
+   {
+    "id": "F7_SE",
+    "floor": 7,
+    "kind": "stair",
+    "label": "7층 동쪽 계단참"
+   },
+   {
+    "id": "F8_W",
+    "floor": 8,
+    "kind": "corridor",
+    "label": "8층 서쪽 복도"
+   },
+   {
+    "id": "F8_E",
+    "floor": 8,
+    "kind": "corridor",
+    "label": "8층 동쪽 복도"
+   },
+   {
+    "id": "F8_SW",
+    "floor": 8,
+    "kind": "stair",
+    "label": "8층 서쪽 계단참"
+   },
+   {
+    "id": "F8_SE",
+    "floor": 8,
+    "kind": "stair",
+    "label": "8층 동쪽 계단참"
+   },
+   {
+    "id": "F9_W",
+    "floor": 9,
+    "kind": "corridor",
+    "label": "9층 서쪽 복도"
+   },
+   {
+    "id": "F9_E",
+    "floor": 9,
+    "kind": "corridor",
+    "label": "9층 동쪽 복도"
+   },
+   {
+    "id": "F9_SW",
+    "floor": 9,
+    "kind": "stair",
+    "label": "9층 서쪽 계단참"
+   },
+   {
+    "id": "F9_SE",
+    "floor": 9,
+    "kind": "stair",
+    "label": "9층 동쪽 계단참"
+   },
+   {
+    "id": "F10_W",
+    "floor": 10,
+    "kind": "corridor",
+    "label": "10층 서쪽 복도"
+   },
+   {
+    "id": "F10_E",
+    "floor": 10,
+    "kind": "corridor",
+    "label": "10층 동쪽 복도"
+   },
+   {
+    "id": "F10_SW",
+    "floor": 10,
+    "kind": "stair",
+    "label": "10층 서쪽 계단참"
+   },
+   {
+    "id": "F10_SE",
+    "floor": 10,
+    "kind": "stair",
+    "label": "10층 동쪽 계단참"
+   },
+   {
+    "id": "EXIT_W",
+    "floor": 1,
+    "kind": "exit",
+    "label": "1층 서쪽 외부 비상구"
+   },
+   {
+    "id": "EXIT_E",
+    "floor": 1,
+    "kind": "exit",
+    "label": "1층 동쪽 외부 비상구"
+   }
+  ],
+  "edges": [
+   {
+    "source": "F1_W",
+    "target": "F1_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F1_W",
+    "target": "F1_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F1_E",
+    "target": "F1_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F2_W",
+    "target": "F2_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F2_W",
+    "target": "F2_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F2_E",
+    "target": "F2_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F3_W",
+    "target": "F3_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F3_W",
+    "target": "F3_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F3_E",
+    "target": "F3_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F4_W",
+    "target": "F4_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F4_W",
+    "target": "F4_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F4_E",
+    "target": "F4_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F5_W",
+    "target": "F5_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F5_W",
+    "target": "F5_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F5_E",
+    "target": "F5_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F6_W",
+    "target": "F6_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F6_W",
+    "target": "F6_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F6_E",
+    "target": "F6_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F7_W",
+    "target": "F7_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F7_W",
+    "target": "F7_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F7_E",
+    "target": "F7_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F8_W",
+    "target": "F8_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F8_W",
+    "target": "F8_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F8_E",
+    "target": "F8_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F9_W",
+    "target": "F9_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F9_W",
+    "target": "F9_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F9_E",
+    "target": "F9_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F10_W",
+    "target": "F10_E",
+    "kind": "corridor",
+    "distance_m": 20.0
+   },
+   {
+    "source": "F10_W",
+    "target": "F10_SW",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F10_E",
+    "target": "F10_SE",
+    "kind": "corridor",
+    "distance_m": 5.0
+   },
+   {
+    "source": "F1_SW",
+    "target": "F2_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F1_SE",
+    "target": "F2_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F2_SW",
+    "target": "F3_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F2_SE",
+    "target": "F3_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F3_SW",
+    "target": "F4_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F3_SE",
+    "target": "F4_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F4_SW",
+    "target": "F5_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F4_SE",
+    "target": "F5_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F5_SW",
+    "target": "F6_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F5_SE",
+    "target": "F6_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F6_SW",
+    "target": "F7_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F6_SE",
+    "target": "F7_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F7_SW",
+    "target": "F8_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F7_SE",
+    "target": "F8_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F8_SW",
+    "target": "F9_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F8_SE",
+    "target": "F9_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F9_SW",
+    "target": "F10_SW",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F9_SE",
+    "target": "F10_SE",
+    "kind": "stairs",
+    "distance_m": 8.0
+   },
+   {
+    "source": "F1_W",
+    "target": "EXIT_W",
+    "kind": "exit_access",
+    "distance_m": 4.0
+   },
+   {
+    "source": "F1_E",
+    "target": "EXIT_E",
+    "kind": "exit_access",
+    "distance_m": 4.0
+   }
+  ]
+ },
+ "floors": [
+  {
+   "floor": 1,
+   "node_ids": [
+    "F1_W",
+    "F1_E",
+    "F1_SW",
+    "F1_SE",
+    "EXIT_W",
+    "EXIT_E"
+   ],
+   "corridor_ids": [
+    "F1_W",
+    "F1_E"
+   ],
+   "stair_ids": [
+    "F1_SW",
+    "F1_SE"
+   ],
+   "exit_ids": [
+    "EXIT_W",
+    "EXIT_E"
+   ]
+  },
+  {
+   "floor": 2,
+   "node_ids": [
+    "F2_W",
+    "F2_E",
+    "F2_SW",
+    "F2_SE"
+   ],
+   "corridor_ids": [
+    "F2_W",
+    "F2_E"
+   ],
+   "stair_ids": [
+    "F2_SW",
+    "F2_SE"
+   ],
+   "exit_ids": []
+  },
+  {
+   "floor": 3,
+   "node_ids": [
+    "F3_W",
+    "F3_E",
+    "F3_SW",
+    "F3_SE"
+   ],
+   "corridor_ids": [
+    "F3_W",
+    "F3_E"
+   ],
+   "stair_ids": [
+    "F3_SW",
+    "F3_SE"
+   ],
+   "exit_ids": []
+  },
+  {
+   "floor": 4,
+   "node_ids": [
+    "F4_W",
+    "F4_E",
+    "F4_SW",
+    "F4_SE"
+   ],
+   "corridor_ids": [
+    "F4_W",
+    "F4_E"
+   ],
+   "stair_ids": [
+    "F4_SW",
+    "F4_SE"
+   ],
+   "exit_ids": []
+  },
+  {
+   "floor": 5,
+   "node_ids": [
+    "F5_W",
+    "F5_E",
+    "F5_SW",
+    "F5_SE"
+   ],
+   "corridor_ids": [
+    "F5_W",
+    "F5_E"
+   ],
+   "stair_ids": [
+    "F5_SW",
+    "F5_SE"
+   ],
+   "exit_ids": []
+  },
+  {
+   "floor": 6,
+   "node_ids": [
+    "F6_W",
+    "F6_E",
+    "F6_SW",
+    "F6_SE"
+   ],
+   "corridor_ids": [
+    "F6_W",
+    "F6_E"
+   ],
+   "stair_ids": [
+    "F6_SW",
+    "F6_SE"
+   ],
+   "exit_ids": []
+  },
+  {
+   "floor": 7,
+   "node_ids": [
+    "F7_W",
+    "F7_E",
+    "F7_SW",
+    "F7_SE"
+   ],
+   "corridor_ids": [
+    "F7_W",
+    "F7_E"
+   ],
+   "stair_ids": [
+    "F7_SW",
+    "F7_SE"
+   ],
+   "exit_ids": []
+  },
+  {
+   "floor": 8,
+   "node_ids": [
+    "F8_W",
+    "F8_E",
+    "F8_SW",
+    "F8_SE"
+   ],
+   "corridor_ids": [
+    "F8_W",
+    "F8_E"
+   ],
+   "stair_ids": [
+    "F8_SW",
+    "F8_SE"
+   ],
+   "exit_ids": []
+  },
+  {
+   "floor": 9,
+   "node_ids": [
+    "F9_W",
+    "F9_E",
+    "F9_SW",
+    "F9_SE"
+   ],
+   "corridor_ids": [
+    "F9_W",
+    "F9_E"
+   ],
+   "stair_ids": [
+    "F9_SW",
+    "F9_SE"
+   ],
+   "exit_ids": []
+  },
+  {
+   "floor": 10,
+   "node_ids": [
+    "F10_W",
+    "F10_E",
+    "F10_SW",
+    "F10_SE"
+   ],
+   "corridor_ids": [
+    "F10_W",
+    "F10_E"
+   ],
+   "stair_ids": [
+    "F10_SW",
+    "F10_SE"
+   ],
+   "exit_ids": []
+  }
+ ]
+}

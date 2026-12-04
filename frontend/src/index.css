@@ -288,3 +288,11 @@ select, input, textarea { color-scheme: dark; }
 .react-flow__controls-button { background: rgba(10, 15, 24, 0.85); border-bottom: 1px solid var(--glass-edge); color: #b7c0ce; fill: #b7c0ce; }
 .react-flow__controls-button:hover { background: rgba(30, 40, 56, 0.9); }
 .react-flow__attribution { background: transparent; }
+
+/* 10층 화면 오른쪽 상세 패널: 작은 글씨를 한 단계 키웁니다(3층 패널에는 이 클래스를 붙이지 않음). */
+.tf-readable .text-2xs { font-size: 12.5px; line-height: 17px; }
+.tf-readable .text-\[10px\] { font-size: 11.5px; }
+.tf-readable .text-\[10\.5px\] { font-size: 12px; }
+.tf-readable .text-\[11px\] { font-size: 12px; }
+.tf-readable .text-xs { font-size: 13px; line-height: 18px; }
+.tf-readable .text-sm { font-size: 15px; }

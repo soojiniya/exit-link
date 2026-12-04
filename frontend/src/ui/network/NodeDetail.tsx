@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Power, RefreshCw } from 'lucide-react';
 import type { Place, WsNetworkView } from '@contracts';
 import { useApp } from '@/store/store';
@@ -13,7 +13,11 @@ import { isPublicDemo } from '@/domain/mode';
 const NB: Record<string, string> = { up: 'text-[#73C9A0]', suspect: 'text-[#EDAA6B]', down: 'text-[#F2878A]', unknown: 'text-ink-3' };
 
 /** 노드 상세: 실제 관측(NetworkNodeView)과 이 노드 관련 이벤트 로그 */
-export function NodeDetail({ node, network, places }: { node: NodeState | null; network: WsNetworkView; places: Map<string, Place> }) {
+export function NodeDetail({ node, network, places, summary }: {
+  node: NodeState | null; network: WsNetworkView; places: Map<string, Place>;
+  /** (10층) 맨 위 요약(메시지 경로·ACK·장애 위치). 넘기면 부가 정보(광고·이벤트 로그)는 접어서 보여 줍니다. */
+  summary?: ReactNode;
+}) {
   const netEvents = useApp((s) => s.netEvents);
   const experiment = useApp((s) => s.experiment);
   const hasToken = useApp((s) => s.hasToken);
@@ -35,13 +39,16 @@ export function NodeDetail({ node, network, places }: { node: NodeState | null; 
       .filter(Boolean);
   }, [netEvents, node]);
 
-  if (!node) return <div className="p-6"><Empty title="토폴로지에서 노드를 선택하세요" /></div>;
+  if (!node) return <div className="space-y-5 p-5">{summary}<Empty title="토폴로지에서 노드를 선택하세요" /></div>;
   const c = STATUS_COLOR[node.status];
   const running = experiment?.status === 'running';
 
+  const compact = !!summary;
   return (
     <div className="space-y-6 px-5 py-5">
-      <div>
+      {summary}
+      <div className={compact ? 'rounded-2xl border border-white/[0.08] p-4' : undefined} data-testid="node-detail-main">
+        {compact && <div className="mb-2 text-[12px] text-ink-3">선택한 노드</div>}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Dot color={c} size={10} pulse={node.status === 'fail'} />
@@ -101,8 +108,8 @@ export function NodeDetail({ node, network, places }: { node: NodeState | null; 
       </div>
 
       {view && view.advertisements.length > 0 && (
-        <div>
-          <SectionLabel>링크 상태 광고(Advertisement)</SectionLabel>
+        <Fold compact={compact} title={`링크 상태 광고(Advertisement) · ${view.advertisements.length}건`}>
+          {!compact && <SectionLabel>링크 상태 광고(Advertisement)</SectionLabel>}
           <div className="space-y-1">
             {view.advertisements.map((ad) => (
               <div key={ad.origin} className="rounded-md bg-raised px-2 py-1 font-mono text-[10px]">
@@ -112,11 +119,11 @@ export function NodeDetail({ node, network, places }: { node: NodeState | null; 
             ))}
           </div>
           <p className="mt-1 text-[10px] text-ink-3">epoch는 큰 정수라 비교에 쓰지 않습니다.</p>
-        </div>
+        </Fold>
       )}
 
-      <div>
-        <SectionLabel right={<span className="text-[10px] text-ink-3">최근 {events.length}건</span>}>이벤트 로그</SectionLabel>
+      <Fold compact={compact} title={`이벤트 로그 · 최근 ${events.length}건`}>
+        {!compact && <SectionLabel right={<span className="text-[10px] text-ink-3">최근 {events.length}건</span>}>이벤트 로그</SectionLabel>}
         {!events.length ? <Empty title="이 세션에서 수신한 이벤트 없음" /> : (
           <ul className="space-y-1">
             {events.map((t) => (
@@ -127,7 +134,18 @@ export function NodeDetail({ node, network, places }: { node: NodeState | null; 
             ))}
           </ul>
         )}
-      </div>
+      </Fold>
     </div>
+  );
+}
+
+/** compact(10층)일 때만 접기 상자로 감쌉니다. 3층은 기존 블록 그대로. */
+function Fold({ compact, title, children }: { compact: boolean; title: string; children: ReactNode }) {
+  if (!compact) return <div>{children}</div>;
+  return (
+    <details className="group rounded-xl border border-white/[0.08] px-3 py-2">
+      <summary className="cursor-pointer select-none text-[13px] text-ink-2 hover:text-ink">{title}</summary>
+      <div className="mt-2">{children}</div>
+    </details>
   );
 }

@@ -3382,8 +3382,8 @@
               "$ref": "#/components/schemas/CommunicationNode"
             },
             "type": "array",
-            "maxItems": 6,
-            "minItems": 6,
+            "maxItems": 64,
+            "minItems": 2,
             "title": "Nodes"
           },
           "edges": {
@@ -5202,7 +5202,7 @@
           },
           "floor": {
             "type": "integer",
-            "maximum": 3.0,
+            "maximum": 10.0,
             "minimum": 1.0,
             "title": "Floor"
           },

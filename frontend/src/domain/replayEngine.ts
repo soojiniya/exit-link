@@ -1,3 +1,4 @@
+import { profileInfo } from './profile';
 /**
  * REPLAY 공통 엔진: 저장된 실험 기록(public/replay/*.json)을 읽고, 재생 시각 t(ms)의 상태를 계산합니다.
  * /replay 화면과 Network Monitor의 REPLAY 모드가 같은 함수를 써서 같은 기록을 같은 방식으로 해석합니다.
@@ -8,6 +9,12 @@
  *  - 상태는 기록된 이벤트로만 정합니다. 기록이 없으면 '기록 없음/미관측'입니다. 이벤트·경로·노드 상태를 새로 만들지 않습니다.
  *  - 메시지 마커의 링크 위 위치만 시각적 보간입니다(기록된 송신 이벤트와 다음 노드의 수신 이벤트 사이). 실제 위치 측정값이 아닙니다.
  */
+
+/**
+ * 프로필별 저장 기록 폴더: 3층 public/replay(3층 실험 기록), 10층 public/replay-10f(10층 본 실험 블록 0 기록).
+ * 프로필은 화면 세션마다 하나이므로 3층 기록을 10층 화면에 불러오지 않습니다.
+ */
+const replayDir = () => profileInfo().replayDir;
 
 export type ReplayEvent = {
   seq: number;
@@ -40,6 +47,11 @@ export type ReplayMessage = {
     client_elapsed_ms?: number;
     delivered_observed?: boolean;
     destination_received_count?: number;
+    /** 10층 본 실험 기록 전용: 1차 평가 지표(6초 안 도착)·2차(6초 안 ACK)·결과 분류·첫 도착(ms) */
+    primary_endpoint?: 'success' | 'failure' | 'unknown';
+    ack_within_deadline?: boolean;
+    first_arrival_ms?: number | null;
+    outcome?: string;
   };
   attempts?: ReplayAttempt[];
 };
@@ -50,7 +62,7 @@ export type ReplayCase = {
   clock: { basis: 'benchmark_perf_ns'; observation_end_offset_ms?: number };
   events: ReplayEvent[];
   messages: ReplayMessage[];
-  provenance: { source_path?: string; source_cell?: string; trial_sha256: string; journal_sha256?: string; node_log_sha256?: Record<string, string> };
+  provenance: { source_path?: string; source_cell?: string; trial_sha256: string; journal_sha256?: string; log_manifest_sha256?: string; node_log_sha256?: Record<string, string> };
   topology?: { nodes: { id: string; location_id?: string }[]; edges: string[][] };
   not_recorded?: { scope: string; text: string }[];
 };
@@ -71,7 +83,7 @@ export const isSafeReplayFile = (file: string) => /^[a-zA-Z0-9_-]+\.json$/.test(
 export const eventsSorted = (events: ReplayEvent[]) => events.every((e, i) => Number.isFinite(e.offset_ms) && (i === 0 || e.offset_ms >= events[i - 1].offset_ms));
 
 export async function loadManifest(signal?: AbortSignal): Promise<Manifest> {
-  const response = await fetch('/replay/manifest.json', { signal });
+  const response = await fetch(`/${replayDir()}/manifest.json`, { signal });
   if (!response.ok) throw new Error(`목록 요청 실패 (${response.status})`);
   const d: unknown = await response.json();
   if (!isManifest(d)) throw new Error('재생 목록 형식 오류');
@@ -80,7 +92,7 @@ export async function loadManifest(signal?: AbortSignal): Promise<Manifest> {
 
 export async function loadReplayCase(entry: ManifestEntry, signal?: AbortSignal): Promise<ReplayCase> {
   if (!isSafeReplayFile(entry.file)) throw new Error('허용되지 않는 재생 파일명');
-  const response = await fetch(`/replay/${entry.file}`, { signal });
+  const response = await fetch(`/${replayDir()}/${entry.file}`, { signal });
   if (!response.ok) throw new Error(`기록 요청 실패 (${response.status})`);
   const d: unknown = await response.json();
   if (!isReplayCase(d)) throw new Error('원본 기반 재생 JSON 형식 오류');
@@ -234,7 +246,8 @@ export function messageProgressAt(c: ReplayCase, m: ReplayMessage, t: number): M
   }
 
   const ackAtSource = past.find((e) => e.node === src && e.event === 'ack_received');
-  const errors = past.filter((e) => e.node === src && e.event === 'error');
+  // 발신 노드의 오류 기록: 3층 기록은 'error', 10층 기록은 최종 실패를 'delivery_failed'(code: retry_exhausted·no_route 등)로 남깁니다.
+  const errors = past.filter((e) => e.node === src && (e.event === 'error' || e.event === 'delivery_failed'));
   const lastErr = errors[errors.length - 1];
   const lastError = lastErr ? { code: lastErr.code, reason: lastErr.reason, detail: lastErr.detail } : null;
   // 기록 전체에서 이 오류 뒤에 재시도가 없으면 최종 오류입니다(기록된 결과와 일치하는지 함께 확인).
@@ -313,6 +326,7 @@ export function timelineMarks(c: ReplayCase): TimelineMark[] {
     else if (p === undefined) continue;
     else if (e.event === 'ack_received' && e.node === messageSource(c, e.message_id!)) out.push({ t: e.offset_ms, kind: 'ack', label: `메시지 ${p} ACK 수신` });
     else if (e.event === 'error') out.push({ t: e.offset_ms, kind: 'error', label: `메시지 ${p} 오류 ${e.code ?? ''}` });
+    else if (e.event === 'delivery_failed') out.push({ t: e.offset_ms, kind: 'error', label: `메시지 ${p} 전달 실패 ${e.code ?? ''}` });
     else if (e.event === 'retry_scheduled') out.push({ t: e.offset_ms, kind: 'retry', label: `메시지 ${p} 재전송 예약` });
     else if (e.event === 'route_changed') out.push({ t: e.offset_ms, kind: 'reroute', label: `메시지 ${p} 경로 변경 → ${e.route?.join('→')}` });
   }
@@ -338,8 +352,15 @@ export function describeEvent(c: ReplayCase, e: ReplayEvent): string {
     case 'delivery_result': return `${tag}${e.node} 전송 결과 기록`;
     case 'error': return `${tag}${e.node} 오류 ${e.code ?? ''}${e.reason ? ` (${e.reason})` : ''}${e.detail ? ` · ${e.detail}` : ''}`;
     case 'retry_scheduled': return `${tag}${e.node} 재전송 예약 · 시도 ${e.attempt ?? '—'}`;
+    case 'delivery_failed': return `${tag}${e.node} 전달 실패 ${e.code ?? ''}${e.detail ? ` · ${e.detail}` : ''}`;
+    case 'node_started': return `${e.node} 프로세스 시작(재시작)`;
     default:
       if (e.event.startsWith('neighbor_')) return `${e.node}가 본 ${e.neighbor}: ${e.previous ?? '—'} → ${e.status ?? '—'}${e.reason ? ` (${e.reason})` : ''}`;
       return `${e.node ?? ''} ${e.event}`;
   }
 }
+
+// ── 방식 표시 ─────────────────────────────────────────────────────
+/** 기록의 방식 값 → 표시 이름. 3층 기록 'fixed' → Fixed, 10층 본 실험 'fixed_retry' → Fixed+Retry */
+export const isFixedMethod = (method: string) => method === 'fixed' || method === 'fixed_retry';
+export const methodLabel = (method: string) => (method === 'fixed' ? 'Fixed' : method === 'fixed_retry' ? 'Fixed+Retry' : 'EXIT-LINK');

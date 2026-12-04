@@ -53,10 +53,13 @@ export function NetworkLayer({ topology, nodes, links, places, flow, selected, o
     return m;
   }, [topology, pos]);
 
+  // 10층 단면 보기: 선택 층 ±1 층만 그림(그 밖의 층 노드·링크·경로 구간은 생략). 3층·전체 보기는 모두 표시.
+  const shown = (id: string) => geo.visible(floorOf(id));
   const routeEdges = (r: string[] | null | undefined) => {
     const out: THREE.Curve<THREE.Vector3>[] = [];
     if (!r) return out;
     for (let i = 0; i < r.length - 1; i++) {
+      if (!shown(r[i]) || !shown(r[i + 1])) continue;
       const c = curves.get(`${r[i]}|${r[i + 1]}`);
       if (c) out.push(c);
     }
@@ -71,7 +74,7 @@ export function NetworkLayer({ topology, nodes, links, places, flow, selected, o
       {/* 논리 링크 */}
       {links.map((l) => {
         const c = curves.get(`${l.a}|${l.b}`);
-        if (!c) return null;
+        if (!c || !shown(l.a) || !shown(l.b)) return null;
         const pts = c.getPoints(28);
         const col = LINK_COLOR[l.status];
         const em = Math.max(geo.emphasis(floorOf(l.a)), geo.emphasis(floorOf(l.b)));
@@ -80,7 +83,7 @@ export function NetworkLayer({ topology, nodes, links, places, flow, selected, o
             key={`${l.a}-${l.b}`}
             points={pts}
             color={col}
-            lineWidth={l.status === 'fail' ? 2.2 : 1.6}
+            lineWidth={l.status === 'fail' ? (geo.dense ? 3 : 2.2) : geo.dense ? 2 : 1.6}
             transparent
             opacity={(l.status === 'unknown' ? 0.35 : 0.7) * (0.45 + 0.55 * em)}
             dashed={l.status === 'fail' || l.status === 'unknown'}
@@ -92,18 +95,18 @@ export function NetworkLayer({ topology, nodes, links, places, flow, selected, o
 
       {/* 경로 전환 전 경로(빨간 점선) */}
       {prev.map((c, i) => (
-        <Line key={`p${i}`} points={c.getPoints(28)} color="#E5484D" lineWidth={3} dashed dashSize={0.3} gapSize={0.22} transparent opacity={0.9} depthTest={false} renderOrder={7} />
+        <Line key={`p${i}`} points={c.getPoints(28)} color="#E5484D" lineWidth={geo.dense ? 4.2 : 3} dashed dashSize={0.3} gapSize={0.22} transparent opacity={0.9} depthTest={false} renderOrder={7} />
       ))}
       {/* 현재 메시지 경로(노란색) */}
       {active.map((c, i) => (
-        <Line key={`a${i}`} points={c.getPoints(28)} color={ACTION} lineWidth={4.5} transparent opacity={0.95} depthTest={false} renderOrder={8} />
+        <Line key={`a${i}`} points={c.getPoints(28)} color={ACTION} lineWidth={geo.dense ? 6.5 : 4.5} transparent opacity={0.95} depthTest={false} renderOrder={8} />
       ))}
       {flow && active.length > 0 && <Packet curves={active} flow={flow} />}
 
       {/* 노드 */}
       {nodes.map((n) => {
         const p = pos.get(n.id);
-        if (!p) return null;
+        if (!p || !shown(n.id)) return null;
         const f = floorOf(n.id);
         return (
           <NodeBeacon
@@ -117,6 +120,8 @@ export function NetworkLayer({ topology, nodes, links, places, flow, selected, o
             inRoute={!!flow?.route.includes(n.id)}
             bypassed={bypassed.has(n.id)}
             onSelect={onSelect}
+            dense={geo.dense}
+            overview={geo.sel === 'ALL'}
           />
         );
       })}
@@ -125,11 +130,14 @@ export function NetworkLayer({ topology, nodes, links, places, flow, selected, o
 }
 
 export function NodeBeacon({
-  node, at, floorY, emphasis, selected, inRoute, bypassed, onSelect, floorLabel, steady = false,
+  node, at, floorY, emphasis, selected, inRoute, bypassed, onSelect, floorLabel, steady = false, dense = false, overview = false,
 }: {
   floorLabel: string; node: NodeState; at: THREE.Vector3; floorY: number; emphasis: number; selected: boolean; inRoute: boolean; bypassed: boolean; onSelect: (id: string) => void;
   /** REPLAY 전용: 상태 링을 반복 맥동 대신 고정 표시(기록에 없는 반복 효과를 만들지 않음). LIVE 는 기본값(false) 그대로. */
   steady?: boolean;
+  /** (10층) 큰 글씨 태그. overview(전체 보기)에서는 경로·장애·선택·우회 노드만 상세 태그, 나머지는 ID 만 */
+  dense?: boolean;
+  overview?: boolean;
 }) {
   const halo = useRef<THREE.Mesh>(null);
   const color = STATUS_COLOR[node.status];
@@ -170,18 +178,31 @@ export function NodeBeacon({
           <ringGeometry args={[0.55, 0.72, 40]} />
           <meshBasicMaterial color={selected && !alarming ? '#E8EAED' : color} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
         </mesh>
-        {(emphasis >= 1 || inRoute || selected || alarming) && (
+        {dense && overview && !(inRoute || selected || alarming) ? (
+          <Html position={[0, 0.7, 0]} center zIndexRange={[24, 16]} style={{ pointerEvents: 'none', opacity: 0.72 }}>
+            <div className="flex items-center gap-1 whitespace-nowrap rounded-md px-1 py-px" style={{ background: 'rgba(22,24,27,0.72)' }} data-node-tag="id">
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
+              <span className="font-mono text-[11.5px] text-ink-2">{node.id}</span>
+              {bypassed && <span className="text-[11px] text-[#F2878A]">우회</span>}
+            </div>
+          </Html>
+        ) : (emphasis >= 1 || inRoute || selected || alarming) && (
         <Html position={[0, 0.75, 0]} center zIndexRange={[30, 20]} style={{ pointerEvents: 'none', opacity: emphasis >= 1 ? 1 : 0.7 }}>
           <div
-            className="flex items-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-[3px] shadow-lg"
-            style={{ background: 'rgba(22,24,27,0.9)', borderColor: inRoute ? ACTION : selected ? '#E8EAED' : '#2F343A' }}
+            className={dense ? 'flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2 py-1 shadow-lg' : 'flex items-center gap-1.5 whitespace-nowrap rounded-md border px-1.5 py-[3px] shadow-lg'}
+            style={{ background: 'rgba(22,24,27,0.92)', borderColor: alarming && dense ? color : inRoute ? ACTION : selected ? '#E8EAED' : '#2F343A', borderWidth: dense && (alarming || inRoute) ? 1.5 : undefined }}
+            data-node-tag="full"
           >
-            <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
-            <span className="font-mono text-[11px] font-medium text-ink">{node.id}</span>
-            {emphasis < 1 && <span className="font-mono text-[10px] text-ink-3">{floorLabel}</span>}
-            <span className="text-[10px]" style={{ color: node.status === 'ok' ? '#A3A9B1' : color }}>
-              {bypassed ? '우회됨' : NODE_STATUS_LABEL[node.status]}
-            </span>
+            <span className={dense ? 'h-2 w-2 rounded-full' : 'h-1.5 w-1.5 rounded-full'} style={{ background: color }} />
+            <span className={dense ? 'font-mono text-[13px] font-semibold text-ink' : 'font-mono text-[11px] font-medium text-ink'}>{node.id}</span>
+            {emphasis < 1 && <span className={dense ? 'font-mono text-[11.5px] text-ink-3' : 'font-mono text-[10px] text-ink-3'}>{floorLabel}</span>}
+            {/* 10층 전체 보기: 정상 경로 노드는 상태 글자 생략(장애·우회만 표시) */}
+            {!(dense && overview && inRoute && !alarming && !bypassed && !selected) && (
+              <span className={dense ? 'text-[12px] font-medium' : 'text-[10px]'} style={{ color: node.status === 'ok' ? '#A3A9B1' : color }}>
+                {/* 10층: 장애 노드는 '우회됨'보다 장애 상태를 먼저 보여 줌 */}
+                {bypassed && !(dense && node.status === 'fail') ? '우회됨' : NODE_STATUS_LABEL[node.status]}
+              </span>
+            )}
           </div>
         </Html>
         )}

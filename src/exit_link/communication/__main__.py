@@ -25,7 +25,8 @@ async def execute(args):
                                  state_ttl=args.state_ttl) if args.resilient else None
         state_path = args.guidance_state or Path("data/measured/guidance") / f"{args.id}.json"
         node = TCPNode(args.id, topology, timeout=args.timeout, heartbeat_config=config,
-                       relay_delay=args.relay_delay, guidance_state=state_path)
+                       relay_delay=args.relay_delay, guidance_state=state_path,
+                       heartbeat_persistent=args.heartbeat_persistent, connect_timeout=args.connect_timeout)
         try:
             await node.start()
             await node.stop_event.wait()
@@ -69,6 +70,10 @@ def main():
                 child.add_argument("--failure-threshold", type=int, default=3)
                 child.add_argument("--recovery-threshold", type=int, default=2)
                 child.add_argument("--state-ttl", type=float, default=6)
+                child.add_argument("--heartbeat-persistent", action="store_true",
+                                   help="Reuse one TCP stream per neighbour for Heartbeat probes (opt-in)")
+                child.add_argument("--connect-timeout", type=float, default=None,
+                                   help="Opt-in TCP connect limit for forwarding (default: the hop timeout)")
                 child.add_argument("--relay-delay", type=float, default=0,
                                    help="Configured processing delay in seconds for controlled fault experiments")
                 child.add_argument("--guidance-state", type=Path,

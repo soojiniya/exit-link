@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, Focus, History, Pause, Play, RotateCcw } from 'lucide-react';
 import { NODE_STATUS_LABEL, STATUS_COLOR } from '@/domain/network';
-import { STAGE_COLOR, STAGE_LABEL, describeEvent, type TimelineKind, type TimelineMark } from '@/domain/replayEngine';
+import { STAGE_COLOR, STAGE_LABEL, describeEvent, type TimelineKind, type TimelineMark, methodLabel, isFixedMethod } from '@/domain/replayEngine';
 import { cx } from '@/ui/primitives';
+import { isTenFloor } from '@/domain/profile';
+import { TenFloorCasePicker } from './TenFloorCasePicker';
 import { HudTile, type HudTone } from '@/ui/twin/HudTile';
 import type { TwinReplayState } from './useTwinReplay';
 import type { CaptionTone } from './cinematicDirector';
@@ -33,13 +35,17 @@ export function TwinReplayTransport({ r }: { r: TwinReplayState }) {
   const { trial, pb, duration, t } = r;
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2" data-testid="twin-replay-controls">
-      <div className="seg" role="tablist" aria-label="재생 사례">
-        {r.manifest?.cases.map((c) => (
-          <button key={c.id} role="tab" aria-selected={c.id === r.caseId} onClick={() => r.setCaseId(c.id)} title={c.description}>
-            {c.title.split('·')[0].trim()} <span className="font-mono text-ink-3">{c.id}</span>
-          </button>
-        ))}
-      </div>
+      {isTenFloor() ? (
+        <TenFloorCasePicker manifest={r.manifest} caseId={r.caseId} onSelect={r.setCaseId} />
+      ) : (
+        <div className="seg" role="tablist" aria-label="재생 사례">
+          {r.manifest?.cases.map((c) => (
+            <button key={c.id} role="tab" aria-selected={c.id === r.caseId} onClick={() => r.setCaseId(c.id)} title={c.description}>
+              {c.title.split('·')[0].trim()} <span className="font-mono text-ink-3">{c.id}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {r.problem && <span role="alert" className="flex items-center gap-1 text-[12px] text-[#F6C79A]"><AlertCircle size={13} />{r.problem}</span>}
       {trial && (
         <>
@@ -82,7 +88,7 @@ export function TwinReplayHud({ r, cinematic }: { r: TwinReplayState; cinematic:
       </span>
       {trial && sel && (
         <div className="pointer-events-auto grid gap-1.5">
-          <HudTile large={cinematic} label="사례" value={caseTitle} sub={`${trial.cell.method === 'fixed' ? 'Fixed' : 'EXIT-LINK'} · ${trial.cell.cell}`} tone="neutral" testId="twin-hud-case" />
+          <HudTile large={cinematic} label="사례" value={caseTitle} sub={`${methodLabel(trial.cell.method)} · ${trial.cell.cell}`} tone="neutral" testId="twin-hud-case" />
           <HudTile
             label={`M${sel.position} 메시지 경로`}
             value={sel.route ? sel.route.join(' → ') : '기록 없음'}
@@ -91,9 +97,9 @@ export function TwinReplayHud({ r, cinematic }: { r: TwinReplayState; cinematic:
             testId="twin-hud-route"
           />
           <HudTile
-            label="ACK"
+            label={isTenFloor() ? 'ACK · 현재 재생 시점' : 'ACK'}
             value={`${acked} / ${trial.messages.length}`}
-            sub={failed ? `미수신 ${failed}건(기록)` : '재생 위치까지 수신'}
+            sub={failed ? `미수신 ${failed}건(기록)` : isTenFloor() ? '재생 위치까지 수신 · 최종 결과 아님' : '재생 위치까지 수신'}
             tone={failed ? 'fail' : acked ? 'ok' : 'idle'}
             testId="twin-hud-ack"
           />
@@ -295,7 +301,9 @@ export function TwinReplayAside({ r }: { r: TwinReplayState }) {
       <section className="glass-inset rounded-2xl p-4">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[12px] font-medium uppercase tracking-[0.14em] text-ink-3">선택 메시지</span>
-          {sel && <StagePill stage={sel.stage} />}
+          {sel && (isTenFloor()
+            ? <span className="flex items-center gap-1.5 text-[11px] text-ink-3" data-testid="twin-replay-stage-now">재생 시점 <StagePill stage={sel.stage} /></span>
+            : <StagePill stage={sel.stage} />)}
         </div>
         {selMsg && sel ? (
           <>
@@ -308,9 +316,14 @@ export function TwinReplayAside({ r }: { r: TwinReplayState }) {
                 <span className="text-[#BFE4FF]">{sel.route.join('→')}</span>
               </div>
             )}
-            <dl className="mt-3 grid grid-cols-2 gap-2 text-[13px]">
+            {isTenFloor() && (
+              <div className="mt-3 flex items-center gap-1.5 text-[11.5px] text-ink-3" data-testid="twin-replay-final-basis">
+                <History size={12} aria-hidden /> 아래 값은 <b className="font-medium text-ink-2">기록된 최종 결과</b>입니다(재생 위치와 무관)
+              </div>
+            )}
+            <dl className={cx('grid grid-cols-2 gap-2 text-[13px]', isTenFloor() ? 'mt-1.5' : 'mt-3')}>
               <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-                <dt className="text-[11px] text-ink-3">ACK 수신</dt>
+                <dt className="text-[11px] text-ink-3">{isTenFloor() ? '최종 ACK(기록)' : 'ACK 수신'}</dt>
                 <dd className="mt-0.5 font-semibold" data-testid="twin-replay-ack">{selMsg.result?.ack === undefined ? '기록 없음' : selMsg.result.ack ? <span className="text-[#8FE6BE]">수신</span> : <span className="text-[#FFA9AC]">미수신</span>}</dd>
               </div>
               <div className="rounded-xl bg-white/[0.03] px-3 py-2">
@@ -328,7 +341,11 @@ export function TwinReplayAside({ r }: { r: TwinReplayState }) {
             </dl>
             <ul className="mt-3 space-y-1 font-mono text-[12px] text-ink-2">
               {selMsg.attempts?.length ? selMsg.attempts.map((a) => (
+                isTenFloor() ? (
+                <li key={a.number} className="flex justify-between gap-2"><span className="min-w-0 break-all">#{a.number} {a.route.join('→')}</span><span className={cx('max-w-[42%] shrink-0 break-all text-right', a.outcome === 'ack' ? 'text-[#8FE6BE]' : 'text-[#FFA9AC]')}>{a.duration_ms.toFixed(1)}ms<br />{a.outcome}</span></li>
+              ) : (
                 <li key={a.number} className="flex justify-between gap-2"><span>#{a.number} {a.route.join('→')}</span><span className={a.outcome === 'ack' ? 'text-[#8FE6BE]' : 'text-[#FFA9AC]'}>{a.duration_ms.toFixed(1)}ms · {a.outcome}</span></li>
+              )
               )) : <li className="text-ink-3">시도별 기록 없음</li>}
             </ul>
             <p className="mt-2 text-[11.5px] leading-snug text-ink-3">ACK·재전송·지연·오류는 기록된 최종 결과(재생 위치와 무관), 상태 배지는 재생 위치까지의 기록 기준입니다.</p>
@@ -348,7 +365,7 @@ export function TwinReplayAside({ r }: { r: TwinReplayState }) {
                 onClick={() => r.setSelectedNode(r.selectedNode === n.id ? null : n.id)}
               >
                 <span className="flex items-center gap-1.5 font-mono text-[13px] text-ink"><span className="h-2 w-2 rounded-full" style={{ background: STATUS_COLOR[n.status] }} />{n.id}</span>
-                <span className="text-[11.5px]" style={{ color: n.status === 'unknown' ? '#8D98AB' : STATUS_COLOR[n.status] }}>{NODE_STATUS_LABEL[n.status]}</span>
+                <span className="text-[11.5px]" style={{ color: n.status === 'unknown' ? '#8D98AB' : STATUS_COLOR[n.status] }}>{isTenFloor() && n.status === 'unknown' ? '기록 없음' : NODE_STATUS_LABEL[n.status]}</span>
               </button>
             </li>
           ))}
@@ -393,7 +410,7 @@ export function TwinReplayAside({ r }: { r: TwinReplayState }) {
           <ul className="mt-3 space-y-1.5 text-[12.5px] leading-relaxed text-ink-2">
             {trial.not_recorded?.map((n, i) => <li key={i}><span className="font-mono text-[11px] text-ink-3">{n.scope}</span> · {n.text}</li>)}
             <li><span className="font-mono text-[11px] text-ink-3">marker</span> · 메시지의 연속 위치는 기록되지 않았습니다. 곡선 위 이동은 기록된 송신·수신 이벤트 사이의 시각적 보간입니다.</li>
-            {trial.cell.method === 'fixed' && <li><span className="font-mono text-[11px] text-ink-3">fixed</span> · Fixed 방식은 이웃 판정 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
+            {isFixedMethod(trial.cell.method) && <li><span className="font-mono text-[11px] text-ink-3">{trial.cell.method}</span> · Fixed 방식은 이웃 판정 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
           </ul>
           <div className="mt-3 text-[11.5px] leading-relaxed text-ink-3">
             사례 {trial.cell.cell} · {trial.cell.condition} · 실행 {trial.cell.experiment_id ?? '—'}

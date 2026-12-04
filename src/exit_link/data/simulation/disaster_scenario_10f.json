@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "name": "가상 6층 서쪽 계단 차단 및 출구 차단 시나리오(10층)",
+  "data_origin": "simulation",
+  "starts": [
+    "F9_W",
+    "F6_W",
+    "F4_W"
+  ],
+  "steps": [
+    {
+      "fire_locations": [],
+      "dangerous_nodes": [],
+      "blocked_nodes": [
+        "F6_SW"
+      ],
+      "blocked_passages": []
+    },
+    {
+      "fire_locations": [],
+      "dangerous_nodes": [],
+      "blocked_nodes": [
+        "F6_SW",
+        "EXIT_W",
+        "EXIT_E"
+      ],
+      "blocked_passages": []
+    }
+  ]
+}

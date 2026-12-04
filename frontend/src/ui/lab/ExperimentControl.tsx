@@ -6,8 +6,14 @@ import { NODE_STATUS_LABEL, STATUS_COLOR } from '@/domain/network';
 import { Button, Dot, SectionLabel, SourceBadge, cx } from '../primitives';
 import { FeedbackLine, needToken, useAction } from './useAction';
 
+/** 토폴로지 설정 포트 범위(3층 9101~9106, 10층 9101~9120) — 표시용, 실제 값은 API 토폴로지에서 읽습니다. */
+const portRange = (nodes: ReadonlyArray<{ port?: number }>) => {
+  const ports = nodes.map((n) => n.port).filter((p): p is number => typeof p === 'number');
+  return ports.length ? `${Math.min(...ports)}~${Math.max(...ports)}` : '—';
+};
+
 /** 실험 프로세스 시작·종료와 노드별 장애·복구. 표시 상태는 실제 관측(useNetworkDerived)입니다. */
-export function ExperimentControl({ compact = false }: { compact?: boolean }) {
+export function ExperimentControl({ compact = false, wide = false }: { compact?: boolean; /** 10층 Lab: 20개 노드를 넓은 칸에 4열로 */ wide?: boolean }) {
   const hasToken = useApp((s) => s.hasToken);
   const network = useApp((s) => s.network);
   const { experiment, nodes } = useNetworkDerived();
@@ -26,7 +32,7 @@ export function ExperimentControl({ compact = false }: { compact?: boolean }) {
             {experiment?.experiment_id && <span className="ml-2 font-mono text-2xs text-ink-3">{experiment.experiment_id.slice(0, 8)}</span>}
           </div>
           <div className="text-[10px] text-ink-3">
-            {!experiment?.enabled ? 'EXIT_LINK_ENABLE_EXPERIMENTS 미설정 — 조회만 가능' : `관측 대상: ${network?.configuration_source === 'owned_experiment' ? '실험 소유 노드(임시 포트)' : '프로젝트 기본 포트 9101~9106'}`}
+            {!experiment?.enabled ? 'EXIT_LINK_ENABLE_EXPERIMENTS 미설정 — 조회만 가능' : `관측 대상: ${network?.configuration_source === 'owned_experiment' ? '실험 소유 노드(임시 포트)' : `프로젝트 기본 포트 ${portRange(network?.topology.nodes ?? [])}`}`}
           </div>
           {experiment?.last_error && <div className="text-[10px] text-[#F2878A]">{experiment.last_error}</div>}
         </div>
@@ -35,13 +41,13 @@ export function ExperimentControl({ compact = false }: { compact?: boolean }) {
             <Square size={12} /> {a.busy === 'stop' ? '종료 중…' : '종료'}
           </Button>
         ) : (
-          <Button variant="primary" disabled={!!disabledReason || !!a.busy || experiment?.status === 'starting'} title={disabledReason} onClick={() => a.exec('start', actions.startExperiment, '독립 노드 프로세스 6개를 시작했습니다')}>
+          <Button variant="primary" disabled={!!disabledReason || !!a.busy || experiment?.status === 'starting'} title={disabledReason} onClick={() => a.exec('start', actions.startExperiment, (e) => `독립 노드 프로세스 ${e.nodes.filter((n) => n.running).length}개를 시작했습니다`)}>
             <Play size={12} /> {a.busy === 'start' ? '시작 중…' : '실험 시작(실제 프로세스)'}
           </Button>
         )}
       </div>
       {disabledReason && <p className="-mt-1 mb-3 text-2xs text-ink-3" data-testid="experiment-disabled-reason">실험 시작 불가: {disabledReason}</p>}
-      <div className={cx('grid gap-2', compact ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3')} data-testid="lab-node-grid">
+      <div className={cx('grid gap-2', compact ? 'grid-cols-2' : wide ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4' : 'grid-cols-2 sm:grid-cols-3')} data-testid="lab-node-grid">
         {!nodes.length && <div className="col-span-full text-2xs text-ink-3">노드 관측 정보를 아직 받지 못했습니다.</div>}
         {nodes.map((n) => {
           const o = owned.get(n.id);

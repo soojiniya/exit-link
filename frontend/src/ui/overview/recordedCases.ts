@@ -2,13 +2,13 @@
  * Overview · 저장된 실험 사례 카드에 쓰는 사실값. 저장된 재생 기록(public/replay/*.json)에서만 계산합니다.
  * React·스토어·네트워크를 쓰지 않는 순수 함수이며 verify:replay 에서 그대로 검사합니다.
  */
-import type { ManifestEntry, ReplayCase } from '../../domain/replayEngine';
+import { methodLabel, type ManifestEntry, type ReplayCase } from '../../domain/replayEngine';
 
 export interface CaseFacts {
   id: string;
   title: string;
   description: string;
-  method: 'Fixed' | 'EXIT-LINK';
+  method: 'Fixed' | 'Fixed+Retry' | 'EXIT-LINK';
   condition: string;
   /** 처음 선택된 경로(첫 메시지의 첫 route 기록) */
   firstRoute: string[] | null;
@@ -45,7 +45,7 @@ export function caseFacts(entry: ManifestEntry, c: ReplayCase): CaseFacts {
     id: entry.id,
     title: entry.title,
     description: entry.description,
-    method: c.cell.method === 'fixed' ? 'Fixed' : 'EXIT-LINK',
+    method: methodLabel(c.cell.method),
     condition: c.cell.condition + (c.cell.fault_timing && c.cell.fault_timing !== 'none' ? ` · ${c.cell.fault_timing}` : ''),
     firstRoute: c.events.find((e) => e.route)?.route ?? null,
     reroute: rc?.route ? { from, to: rc.route, excluded: rc.excluded_links ?? [], t: rc.offset_ms } : null,

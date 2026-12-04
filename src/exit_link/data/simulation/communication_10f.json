@@ -1,0 +1,245 @@
+{
+  "metadata": {
+    "schema_version": "1.0",
+    "data_origin": "simulation",
+    "description": "20개 가상 노드(층당 서쪽·동쪽 복도 2개)의 무방향 논리 링크 28개. 층마다 서쪽·동쪽 수직 링크와 같은 층 가로 링크를 둔 사다리형이며, N1~N6과 링크 7개는 3층 통신망(communication.json)과 같습니다. 포트는 로컬 TCP 프로세스용 설정이며 실험 실행기는 임의 포트를 다시 할당합니다."
+  },
+  "topology_id": "SYNTHETIC_NETWORK_10F",
+  "directed": false,
+  "nodes": [
+    {
+      "id": "N1",
+      "location_id": "F1_W",
+      "host": "127.0.0.1",
+      "port": 9101
+    },
+    {
+      "id": "N2",
+      "location_id": "F1_E",
+      "host": "127.0.0.1",
+      "port": 9102
+    },
+    {
+      "id": "N3",
+      "location_id": "F2_W",
+      "host": "127.0.0.1",
+      "port": 9103
+    },
+    {
+      "id": "N4",
+      "location_id": "F2_E",
+      "host": "127.0.0.1",
+      "port": 9104
+    },
+    {
+      "id": "N5",
+      "location_id": "F3_W",
+      "host": "127.0.0.1",
+      "port": 9105
+    },
+    {
+      "id": "N6",
+      "location_id": "F3_E",
+      "host": "127.0.0.1",
+      "port": 9106
+    },
+    {
+      "id": "N7",
+      "location_id": "F4_W",
+      "host": "127.0.0.1",
+      "port": 9107
+    },
+    {
+      "id": "N8",
+      "location_id": "F4_E",
+      "host": "127.0.0.1",
+      "port": 9108
+    },
+    {
+      "id": "N9",
+      "location_id": "F5_W",
+      "host": "127.0.0.1",
+      "port": 9109
+    },
+    {
+      "id": "N10",
+      "location_id": "F5_E",
+      "host": "127.0.0.1",
+      "port": 9110
+    },
+    {
+      "id": "N11",
+      "location_id": "F6_W",
+      "host": "127.0.0.1",
+      "port": 9111
+    },
+    {
+      "id": "N12",
+      "location_id": "F6_E",
+      "host": "127.0.0.1",
+      "port": 9112
+    },
+    {
+      "id": "N13",
+      "location_id": "F7_W",
+      "host": "127.0.0.1",
+      "port": 9113
+    },
+    {
+      "id": "N14",
+      "location_id": "F7_E",
+      "host": "127.0.0.1",
+      "port": 9114
+    },
+    {
+      "id": "N15",
+      "location_id": "F8_W",
+      "host": "127.0.0.1",
+      "port": 9115
+    },
+    {
+      "id": "N16",
+      "location_id": "F8_E",
+      "host": "127.0.0.1",
+      "port": 9116
+    },
+    {
+      "id": "N17",
+      "location_id": "F9_W",
+      "host": "127.0.0.1",
+      "port": 9117
+    },
+    {
+      "id": "N18",
+      "location_id": "F9_E",
+      "host": "127.0.0.1",
+      "port": 9118
+    },
+    {
+      "id": "N19",
+      "location_id": "F10_W",
+      "host": "127.0.0.1",
+      "port": 9119
+    },
+    {
+      "id": "N20",
+      "location_id": "F10_E",
+      "host": "127.0.0.1",
+      "port": 9120
+    }
+  ],
+  "edges": [
+    {
+      "source": "N1",
+      "target": "N2"
+    },
+    {
+      "source": "N2",
+      "target": "N4"
+    },
+    {
+      "source": "N4",
+      "target": "N6"
+    },
+    {
+      "source": "N6",
+      "target": "N5"
+    },
+    {
+      "source": "N5",
+      "target": "N3"
+    },
+    {
+      "source": "N3",
+      "target": "N1"
+    },
+    {
+      "source": "N3",
+      "target": "N4"
+    },
+    {
+      "source": "N5",
+      "target": "N7"
+    },
+    {
+      "source": "N6",
+      "target": "N8"
+    },
+    {
+      "source": "N7",
+      "target": "N8"
+    },
+    {
+      "source": "N7",
+      "target": "N9"
+    },
+    {
+      "source": "N8",
+      "target": "N10"
+    },
+    {
+      "source": "N9",
+      "target": "N10"
+    },
+    {
+      "source": "N9",
+      "target": "N11"
+    },
+    {
+      "source": "N10",
+      "target": "N12"
+    },
+    {
+      "source": "N11",
+      "target": "N12"
+    },
+    {
+      "source": "N11",
+      "target": "N13"
+    },
+    {
+      "source": "N12",
+      "target": "N14"
+    },
+    {
+      "source": "N13",
+      "target": "N14"
+    },
+    {
+      "source": "N13",
+      "target": "N15"
+    },
+    {
+      "source": "N14",
+      "target": "N16"
+    },
+    {
+      "source": "N15",
+      "target": "N16"
+    },
+    {
+      "source": "N15",
+      "target": "N17"
+    },
+    {
+      "source": "N16",
+      "target": "N18"
+    },
+    {
+      "source": "N17",
+      "target": "N18"
+    },
+    {
+      "source": "N17",
+      "target": "N19"
+    },
+    {
+      "source": "N18",
+      "target": "N20"
+    },
+    {
+      "source": "N19",
+      "target": "N20"
+    }
+  ]
+}

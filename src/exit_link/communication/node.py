@@ -11,7 +11,8 @@ from collections import OrderedDict
 from pydantic import ValidationError
 
 from exit_link.communication.protocol import (
-    REQUEST, Ack, ConnectionFailed, ErrorResponse, GuidanceQuery, GuidanceReply, Heartbeat, Message, ProtocolError,
+    REQUEST, Ack, ConnectionFailed, ErrorResponse, GuidanceQuery, GuidanceReply, Heartbeat, HeartbeatReply, Message,
+    ProtocolError,
     ReliableSend, Shutdown, StatusRequest, StatusResponse, Stopped,
     close_writer, exchange, read_frame, utc_now, write_frame,
 )
@@ -25,12 +26,18 @@ from exit_link.evacuation.inbox import GuidanceInbox, parse_guidance
 class TCPNode:
     def __init__(self, node_id: str, topology: CommunicationTopology, timeout: float = 5,
                  cache_size: int = 10000, dedup_seconds: float = 300,
-                 heartbeat_config: HeartbeatConfig | None = None, relay_delay: float = 0, guidance_state=None):
+                 heartbeat_config: HeartbeatConfig | None = None, relay_delay: float = 0, guidance_state=None,
+                 heartbeat_persistent: bool = False, connect_timeout: float | None = None):
         self.nodes = {node.id: node for node in topology.nodes}
         self.topology = topology
         if not math.isfinite(relay_delay) or relay_delay < 0:
             raise ValueError("Relay delay must be finite and nonnegative")
         self.relay_delay = relay_delay
+        # Opt-in (10f evaluation): a shorter TCP connect limit for forwarding than the
+        # per-hop I/O timeout. None keeps the verified single-timeout behavior.
+        if connect_timeout is not None and not (math.isfinite(connect_timeout) and 0 < connect_timeout <= timeout):
+            raise ValueError("connect_timeout must be positive and not exceed the hop timeout")
+        self.connect_timeout = connect_timeout
         if node_id not in self.nodes:
             raise ValueError(f"Unknown node: {node_id}")
         if not math.isfinite(timeout) or not math.isfinite(dedup_seconds) or timeout <= 0 or cache_size <= 0 or dedup_seconds <= 0:
@@ -47,7 +54,10 @@ class TCPNode:
         self.server = None
         self.stop_event = asyncio.Event()
         self.guidance_inbox = GuidanceInbox(node_id, guidance_state)
-        self.heartbeat = HeartbeatService(node_id, topology, heartbeat_config, self.log) if heartbeat_config else None
+        # Opt-in persistent Heartbeat streams (10f profile). Off: identical one-shot behavior.
+        self.heartbeat_persistent = bool(heartbeat_persistent and heartbeat_config)
+        self.heartbeat = HeartbeatService(node_id, topology, heartbeat_config, self.log,
+                                          persistent=self.heartbeat_persistent) if heartbeat_config else None
 
     def log(self, event: str, message: Message | None = None, **fields):
         record = {
@@ -69,7 +79,9 @@ class TCPNode:
         self.log("node_started", host=self.config.host, port=self.config.port,
                  parent_pid=os.getppid(), python_executable=sys.executable, python_prefix=sys.prefix)
         if self.heartbeat is not None:
-            self.log("heartbeat_config", **vars(self.heartbeat.config), relay_delay=self.relay_delay)
+            self.log("heartbeat_config", **vars(self.heartbeat.config), relay_delay=self.relay_delay,
+                     **({"heartbeat_persistent": True} if self.heartbeat_persistent else {}),
+                     **({"connect_timeout": self.connect_timeout} if self.connect_timeout is not None else {}))
             self.heartbeat.start()
 
     async def close(self):
@@ -96,6 +108,7 @@ class TCPNode:
         task = asyncio.current_task()
         self.handlers.add(task)
         shutdown = False
+        request = None
         try:
             if len(self.handlers) > 128:
                 response = self.error("busy", "Concurrent connection limit reached")
@@ -132,6 +145,8 @@ class TCPNode:
             await write_frame(writer, response, self.timeout)
             if isinstance(response, Ack):
                 self.log("ack_sent", message_id=str(response.message_id), duplicate=response.duplicate)
+            if self.heartbeat_persistent and isinstance(request, Heartbeat) and isinstance(response, HeartbeatReply):
+                await self.serve_heartbeat_stream(reader, writer)
         except (OSError, TimeoutError, ProtocolError) as exc:
             self.log("connection_closed", reason=type(exc).__name__)
         finally:
@@ -139,6 +154,22 @@ class TCPNode:
             self.handlers.discard(task)
             if shutdown:
                 self.stop_event.set()
+
+    async def serve_heartbeat_stream(self, reader, writer):
+        """Persistent mode only: answer further Heartbeats on the same stream until the
+        prober closes it, goes idle or sends anything that is not a Heartbeat."""
+        # Generous idle limit: closing a stream the prober still uses would cost it one probe.
+        idle = max(self.timeout, 30.0)
+        while True:
+            try:
+                request = REQUEST.validate_python(await read_frame(reader, idle))
+            except (TimeoutError, ProtocolError, ValidationError):
+                return  # prober closed (EOF), went idle or sent garbage: end this stream only
+            if not isinstance(request, Heartbeat):
+                await write_frame(writer, self.error("invalid_message", "Heartbeat stream accepts only heartbeats"),
+                                  self.timeout)
+                return
+            await write_frame(writer, self.heartbeat.reply(request), self.timeout)
 
     def validate_message(self, message: Message):
         if message.route[message.hop_index] != self.node_id:
@@ -223,6 +254,7 @@ class TCPNode:
             response = await exchange(
                 next_node.host, next_node.port, forwarded, self.timeout,
                 on_sent=lambda: self.log("sent" if message.hop_index == 0 else "relayed", message, next_node=next_id),
+                **({"connect_timeout": self.connect_timeout} if self.connect_timeout is not None else {}),
             )
         except ConnectionFailed as exc:
             return self.error(

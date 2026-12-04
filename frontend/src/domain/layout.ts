@@ -1,5 +1,7 @@
 import type { BuildingView, Place, WalkEdge } from '@contracts';
 import rawLayout from '@/data/building-layout.json';
+import rawLayout10f from '@/data/building-layout-10f.json';
+import { currentProfile } from './profile';
 import { verifyLayout, type GraphTopologyNode, type LayoutReport } from './layoutCheck';
 
 /**
@@ -31,7 +33,11 @@ export interface BuildingLayout {
   decor_rooms: DecorRoom[];
 }
 
-export const layout = rawLayout as unknown as BuildingLayout;
+export const layout3f = rawLayout as unknown as BuildingLayout;
+/** 10층 프로필 배치: 3층과 같은 층 평면을 1~10층에 쓰고 위치 ID만 10층 건물(building_10f.json)을 따릅니다. */
+export const layout10f = rawLayout10f as unknown as BuildingLayout;
+/** 이 화면 세션의 프로필 배치(프로필은 세션 시작 때 한 번 정해집니다). */
+export const layout: BuildingLayout = currentProfile() === '10f' ? layout10f : layout3f;
 
 /** 실제 /building 응답과 배치 파일을 대조합니다. 하나라도 어긋나면 3D 대신 오류를 표시합니다. */
 export function checkLayout(view: BuildingView, l: BuildingLayout = layout, topology?: GraphTopologyNode[]): LayoutReport {

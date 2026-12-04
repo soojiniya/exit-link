@@ -255,6 +255,8 @@ export function ReplayNetworkLayer({ overlay, places, cinematic = false }: { ove
             bypassed={bypassed.has(n.id)}
             onSelect={overlay.onSelectNode}
             steady
+            dense={geo.dense}
+            overview={geo.sel === 'ALL'}
           />
         );
       })}

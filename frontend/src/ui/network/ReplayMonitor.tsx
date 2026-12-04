@@ -4,13 +4,14 @@ import type { Place } from '@contracts';
 import type { LinkState, NodeState } from '@/domain/network';
 import {
   STAGE_COLOR, STAGE_LABEL, describeEvent, linkViewsAt, loadManifest, loadReplayCase, messageProgressAt, neighborViews,
-  nodeViewsAt, replayDuration, timelineMarks, type Manifest, type MessageProgress, type ReplayCase, type TimelineKind,
-} from '@/domain/replayEngine';
+  nodeViewsAt, replayDuration, timelineMarks, type Manifest, type MessageProgress, type ReplayCase, type TimelineKind, methodLabel, isFixedMethod } from '@/domain/replayEngine';
 import { TopologyFlow, type TopologyReplayOverlay } from '@/ui/network/TopologyFlow';
 import { useReplayPlayback } from '@/ui/replay/useReplayPlayback';
 import { pulsesAt, routeSweepAt } from '@/ui/replay/cinematicDirector';
 import { HudTile } from '@/ui/twin/HudTile';
 import { Dot, Empty, cx } from '@/ui/primitives';
+import { isTenFloor } from '@/domain/profile';
+import { TenFloorCasePicker } from '@/ui/replay/TenFloorCasePicker';
 import { FocusToggle, LegendCard, NmHeadline, useBarBottom, useEscapeToExit } from './NetworkHud';
 import { WIDE_QUERY, asideInnerClass, asideShellClass, matches, useMediaQuery } from '@/ui/useMediaQuery';
 
@@ -207,13 +208,17 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
           {/* 상단 통합 컨트롤 */}
           {controlBar(
             <>
-              <div className="seg" role="tablist" aria-label="재생 사례">
-                {manifest?.cases.map((c) => (
-                  <button key={c.id} role="tab" aria-selected={c.id === caseId} onClick={() => setCaseId(c.id)} title={`${c.title} — ${c.description}`}>
-                    <span className="hidden 2xl:inline">{c.title.split('·')[0].trim()} </span><span className="font-mono text-ink-3 [[aria-selected=true]_&]:text-ink">{c.id}</span>
-                  </button>
-                ))}
-              </div>
+              {isTenFloor() ? (
+                <TenFloorCasePicker manifest={manifest} caseId={caseId} onSelect={setCaseId} />
+              ) : (
+                <div className="seg" role="tablist" aria-label="재생 사례">
+                  {manifest?.cases.map((c) => (
+                    <button key={c.id} role="tab" aria-selected={c.id === caseId} onClick={() => setCaseId(c.id)} title={`${c.title} — ${c.description}`}>
+                      <span className="hidden 2xl:inline">{c.title.split('·')[0].trim()} </span><span className="font-mono text-ink-3 [[aria-selected=true]_&]:text-ink">{c.id}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <span aria-hidden className="mx-0.5 h-5 w-px bg-white/10" />
               <button type="button" onClick={pb.reset} aria-label="초기화" title="처음으로" className="lift inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-ink hover:border-white/25">
                 <RotateCcw size={14} />
@@ -239,7 +244,7 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
           <div className="pointer-events-none absolute left-6 z-40 flex flex-col gap-2.5" style={{ top: barBottom + 10 }}>
             <div className="pointer-events-auto">{badge}</div>
             <div className={cx('nm-hud pointer-events-auto hidden w-[250px] gap-1.5 xl:grid', focus && '!hidden')}>
-              <HudTile label="사례" value={caseTitle} sub={`${trial.cell.method === 'fixed' ? 'Fixed' : 'EXIT-LINK'} · ${trial.cell.condition}${trial.cell.fault_timing && trial.cell.fault_timing !== 'none' ? ` · ${trial.cell.fault_timing}` : ''}`} tone="neutral" testId="nm-hud-case" />
+              <HudTile label="사례" value={caseTitle} sub={`${methodLabel(trial.cell.method)} · ${trial.cell.condition}${trial.cell.fault_timing && trial.cell.fault_timing !== 'none' ? ` · ${trial.cell.fault_timing}` : ''}`} tone="neutral" testId="nm-hud-case" />
               <HudTile
                 label={`M${sel.position} 메시지 경로 ${following ? '· 자동 추적' : '· 선택'}`}
                 value={sel.route ? sel.route.join(' → ') : '경로 기록 없음'}
@@ -247,7 +252,7 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
                 tone={sel.stage === 'failed' ? 'fail' : sel.previousRoute ? 'warn' : sel.stage === 'acked' ? 'ok' : 'info'}
                 testId="nm-hud-route"
               />
-              <HudTile label="ACK" value={`${ackSoFar} / ${trial.messages.length}`} sub={failedSoFar ? `미수신 ${failedSoFar}건(기록)` : '재생 위치까지 수신'} tone={failedSoFar ? 'fail' : ackSoFar ? 'ok' : 'idle'} testId="nm-hud-ack" />
+              <HudTile label={isTenFloor() ? 'ACK · 현재 재생 시점' : 'ACK'} value={`${ackSoFar} / ${trial.messages.length}`} sub={failedSoFar ? `미수신 ${failedSoFar}건(기록)` : isTenFloor() ? '재생 위치까지 수신 · 최종 결과 아님' : '재생 위치까지 수신'} tone={failedSoFar ? 'fail' : ackSoFar ? 'ok' : 'idle'} testId="nm-hud-ack" />
               <HudTile
                 label="장애"
                 value={faultsNow.length ? faultsNow.join(' · ') : suspectNow.length ? `의심 ${suspectNow.join(' · ')}` : '확인 기록 없음'}
@@ -399,6 +404,11 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
       <div className={asideShellClass(showAside, 'lg:w-[320px] xl:w-[370px]')} aria-hidden={!showAside} data-testid="nm-aside">
         {showAside && (
           <aside className={cx('glass-chrome panel-scroll space-y-4 px-4 py-4', asideInnerClass('lg:w-[320px] xl:w-[370px]'))} aria-label="재생 메시지 상세">
+            {isTenFloor() && (
+              <div className="rounded-xl border border-[#A9C7FF]/25 bg-[#A9C7FF]/[0.05] px-3 py-2.5 text-[12.5px] leading-snug text-ink-3" data-testid="nm-replay-status-note">
+                <b className="font-medium text-ink-2">REPLAY 노드 배지는 저장된 기록 기준입니다.</b> 이 시점까지 Heartbeat 판정·장애 확인 기록이 없는 노드는 ‘기록 없음’으로 표시하며 정상으로 단정하지 않습니다. 경로 선은 기록된 경로 이벤트이고, LIVE 노드 상태와 무관합니다.
+              </div>
+            )}
             {nodeSel && (
               <section className="glass-inset rounded-2xl p-4" data-testid="nm-node-detail">
                 <div className="mb-2 flex items-center justify-between">
@@ -435,7 +445,7 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
                 </div>
               )}
               <dl className="mt-3 grid grid-cols-2 gap-2">
-                <Stat k="ACK 수신" testId="nm-replay-ack" v={selMsg.result?.ack === undefined ? '기록 없음' : selMsg.result.ack ? <span className="text-[#7CE0B2]">수신</span> : <span className="text-[#FF9EA1]">미수신</span>} />
+                <Stat k={isTenFloor() ? '최종 ACK(기록)' : 'ACK 수신'} testId="nm-replay-ack" v={selMsg.result?.ack === undefined ? '기록 없음' : selMsg.result.ack ? <span className="text-[#7CE0B2]">수신</span> : <span className="text-[#FF9EA1]">미수신</span>} />
                 <Stat k="재전송(retries)" v={<span className="font-mono">{selMsg.result?.retries ?? '기록 없음'}</span>} />
                 <Stat k="측정 지연" v={<span className="font-mono">{selMsg.result?.client_elapsed_ms === undefined ? '기록 없음' : `${selMsg.result.client_elapsed_ms} ms`}</span>} />
                 <Stat k="오류" v={<span className="font-mono">{selMsg.result?.error ?? '—'}</span>} />
@@ -446,14 +456,15 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
             <section>
               <div className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-ink-3">시도 기록</div>
               {selMsg.attempts?.length ? (
-                <table className="w-full text-[12px]">
+                <table className={cx('w-full text-[12px]', isTenFloor() && 'table-fixed')}>
+                  {isTenFloor() && <colgroup><col className="w-7" /><col /><col className="w-[72px]" /><col className="w-[110px]" /></colgroup>}
                   <tbody className="font-mono">
                     {selMsg.attempts.map((a) => (
                       <tr key={a.number} className="border-t border-white/[0.05]">
                         <td className="py-1 pr-2 text-ink-3">#{a.number}</td>
-                        <td className="pr-2">{a.route.join('→')}</td>
-                        <td className="pr-2 text-right">{a.duration_ms.toFixed(1)} ms</td>
-                        <td className={cx('text-right', a.outcome === 'ack' ? 'text-[#7CE0B2]' : 'text-[#FF9EA1]')}>{a.outcome}</td>
+                        <td className={cx('pr-2', isTenFloor() && 'break-all')}>{a.route.join('→')}</td>
+                        <td className={cx('pr-2 text-right', isTenFloor() && 'whitespace-nowrap')}>{a.duration_ms.toFixed(1)} ms</td>
+                        <td className={cx('text-right', isTenFloor() && 'break-all', a.outcome === 'ack' ? 'text-[#7CE0B2]' : 'text-[#FF9EA1]')}>{a.outcome}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -471,7 +482,7 @@ export function ReplayMonitor({ modeSwitch, places, focus, setFocus, initialCase
               <ul className="mt-2 space-y-1 text-[12px] leading-relaxed text-ink-2">
                 {trial.not_recorded?.map((n, i) => <li key={i}><span className="font-mono text-[10.5px] text-ink-3">{n.scope}</span> · {n.text}</li>)}
                 <li><span className="font-mono text-[10.5px] text-ink-3">marker</span> · 메시지의 연속 위치는 기록되지 않았습니다. 링크 위 마커 이동은 시각적 보간입니다.</li>
-                {trial.cell.method === 'fixed' && <li><span className="font-mono text-[10.5px] text-ink-3">fixed</span> · Fixed 방식은 이웃 판정 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
+                {isFixedMethod(trial.cell.method) && <li><span className="font-mono text-[10.5px] text-ink-3">{trial.cell.method}</span> · Fixed 방식은 이웃 판정 기록이 없어 링크 상태를 '기록 없음'으로 둡니다.</li>}
               </ul>
               <div className="mt-2 text-[11px] leading-relaxed text-ink-3">
                 사례 {trial.cell.cell} · 실행 {trial.cell.experiment_id ?? '—'}

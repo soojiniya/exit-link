@@ -2,7 +2,9 @@ import type { ServerFrame } from '@contracts';
 import { call, WS_URL } from '@/api/client';
 import { useApp } from '@/store/store';
 import type { Snapshot, StreamEvent } from '@/store/types';
-import { isPublicDemo } from '@/domain/mode';
+import { isPublicDemo, isPublicTenFloor } from '@/domain/mode';
+import { currentProfile, profileInfo, profileOfBuilding } from '@/domain/profile';
+import type { BuildingView } from '@contracts';
 
 /**
  * WebSocket 스트림 처리 (docs/stage-5-api-guide.md "WebSocket 이벤트 계약").
@@ -13,14 +15,27 @@ import { isPublicDemo } from '@/domain/mode';
  *   기록 불러오기는 건너뛰고, 번호가 비면 바로 /snapshot 으로 교체합니다.
  * - 서버로는 아무 데이터도 보내지 않음(보내면 1008로 닫힘)
  */
+/** 실시간 프레임 묶음 간격(ms). 표시 지연은 이 값 이하이며, 측정값(이벤트 시각)은 서버 기록 그대로입니다. */
+const BATCH_MS = 16;
+
 class EventStream {
   private ws: WebSocket | null = null;
   private retry = 0;
   private timer: number | null = null;
   private queue: Promise<void> = Promise.resolve();
   private stopped = false;
+  /**
+   * 짧은 시간에 몰려 온 프레임을 모아 한 번에 적용합니다(BATCH_MS).
+   * 10층(노드 20개) 실험은 Heartbeat 이벤트가 초당 수십 건씩 한꺼번에 도착하는데, 프레임마다 따로 적용하면
+   * 같은 순간에 React 동기 렌더가 50번 넘게 이어져 "Maximum update depth exceeded" 경고가 납니다.
+   * 순서가 맞는 이벤트는 한 작업 안에서 차례대로 적용하고(렌더 1회로 묶임), 스냅샷·번호 공백·스트림 변경은 기존 handle() 경로를 그대로 씁니다.
+   */
+  private pending: ServerFrame[] = [];
+  private drainTimer: number | null = null;
 
   start() {
+    // 공개 10층은 저장된 기록만 씁니다: WebSocket 을 열지 않습니다(LIVE 는 로컬 실행 전용).
+    if (isPublicTenFloor()) return;
     this.stopped = false;
     this.connect();
   }
@@ -28,6 +43,9 @@ class EventStream {
   stop() {
     this.stopped = true;
     if (this.timer) window.clearTimeout(this.timer);
+    if (this.drainTimer !== null) window.clearTimeout(this.drainTimer);
+    this.drainTimer = null;
+    this.pending = [];
     this.ws?.close();
   }
 
@@ -52,8 +70,15 @@ class EventStream {
       } catch {
         return;
       }
-      // 프레임 순서를 보장하기 위해 직렬 큐에서 처리합니다.
-      this.queue = this.queue.then(() => this.handle(frame)).catch((e) => console.error('[stream]', e));
+      // 프레임 순서를 보장하기 위해 받은 순서대로 모은 뒤 직렬 큐에서 처리합니다.
+      this.pending.push(frame);
+      if (this.drainTimer === null) {
+        this.drainTimer = window.setTimeout(() => {
+          this.drainTimer = null;
+          const frames = this.pending.splice(0);
+          this.queue = this.queue.then(() => this.drain(frames)).catch((e) => console.error('[stream]', e));
+        }, BATCH_MS);
+      }
     };
     ws.onclose = (ev) => {
       if (this.ws !== ws) return;
@@ -72,6 +97,25 @@ class EventStream {
     const delay = Math.min(10_000, 800 * 2 ** this.retry);
     this.retry += 1;
     this.timer = window.setTimeout(() => this.connect(), delay);
+  }
+
+  /** 모은 프레임을 순서대로 처리합니다. 순서가 맞는 이벤트는 기다림 없이 연속 적용해 렌더를 한 번으로 묶습니다. */
+  private async drain(frames: ServerFrame[]) {
+    for (const frame of frames) {
+      if (!this.applyInOrder(frame)) await this.handle(frame);
+    }
+  }
+
+  /** handle()의 정상 경로(같은 stream_id, 다음 번호 또는 이미 받은 번호)만 동기로 처리합니다. 나머지는 false 를 돌려 handle()로 넘깁니다. */
+  private applyInOrder(frame: ServerFrame): boolean {
+    if (frame.type === 'snapshot') return false;
+    const st = useApp.getState();
+    const ev = frame as StreamEvent;
+    if (ev.stream_id !== st.streamId) return false;
+    if (ev.sequence <= st.sequence) return true;
+    if (ev.sequence !== st.sequence + 1) return false;
+    st.applyEvent(ev);
+    return true;
   }
 
   private async handle(frame: ServerFrame) {
@@ -151,6 +195,37 @@ export const eventStream = new EventStream();
 type BuildingLoad = { controller: AbortController | null; timer: number | null };
 let buildingLoad: BuildingLoad | null = null;
 
+/**
+ * 받은 건물이 다른 프로필의 건물이면 오류 문구를 돌려줍니다(예: 10층 화면에 3층 건물이 표시되지 않게).
+ * 알려진 두 건물 ID(3층·10층)만 비교하며, 같은 프로필이면 null 입니다.
+ */
+export function buildingProfileError(building: BuildingView | null | undefined): string | null {
+  const id = (building as { building?: { building_id?: string } } | null | undefined)?.building?.building_id;
+  const owner = profileOfBuilding(id);
+  if (!owner || owner === currentProfile()) return null;
+  return `건물 데이터의 프로필이 맞지 않아 표시하지 않습니다: ${profileInfo().short} 화면에 ${id} 를 받았습니다(필요: ${profileInfo().buildingId})`;
+}
+
+/**
+ * 공개 10층: 백엔드 building_view() 로 만든 정적 JSON 을 불러옵니다(API 요청 없음).
+ * 파일은 scripts/export_public_building.py 가 생성하고 tests/test_public_building_10f.py 가 백엔드 결과와 대조합니다.
+ */
+export function loadStaticBuilding(): () => void {
+  let cancelled = false;
+  void import('@/data/building/building10f')
+    .then(({ BUILDING_10F }) => {
+      if (cancelled) return;
+      const err = buildingProfileError(BUILDING_10F);
+      useApp.getState().setBuilding(err ? null : BUILDING_10F, err);
+    })
+    .catch((e: unknown) => {
+      if (!cancelled) useApp.getState().setBuilding(null, `저장된 10층 건물 데이터를 불러오지 못했습니다: ${(e as Error).message}`);
+    });
+  return () => {
+    cancelled = true;
+  };
+}
+
 /** 한 화면 세션에 한 요청·한 재시도 타이머만 허용합니다. 반환값은 effect cleanup에서 호출합니다. */
 export function loadBuilding(): () => void {
   if (buildingLoad) stopBuildingLoad(buildingLoad);
@@ -163,7 +238,11 @@ export function loadBuilding(): () => void {
     session.controller = controller;
     try {
       const building = await call('GET /api/v1/building', {}, controller.signal);
-      if (buildingLoad === session && !controller.signal.aborted) useApp.getState().setBuilding(building, null);
+      if (buildingLoad === session && !controller.signal.aborted) {
+        // 다른 프로필의 건물은 표시하지 않습니다(다시 요청해도 바뀌지 않으므로 재시도하지 않음).
+        const mismatch = buildingProfileError(building);
+        useApp.getState().setBuilding(mismatch ? null : building, mismatch);
+      }
     } catch (e) {
       if (buildingLoad !== session || controller.signal.aborted) return;
       useApp.getState().setBuilding(null, (e as Error).message);

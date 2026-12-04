@@ -8,7 +8,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
     "preview": "vite preview",
-    "verify:layout": "tsx scripts/verify-layout.ts",
+    "verify:layout": "tsx scripts/verify-layout.ts --all",
     "verify:state": "tsx scripts/verify-state.ts",
     "verify:building-retry": "tsx scripts/verify-building-retry.ts",
     "verify:public": "tsx scripts/verify-public.ts",
@@ -18,7 +18,11 @@
     "import:fair-retry": "tsx scripts/import-fair-retry.ts",
     "verify:fair-retry": "tsx scripts/verify-fair-retry.ts",
     "verify:replay": "tsx scripts/verify-replay.ts",
-    "verify": "npm run typecheck && npm run verify:layout && npm run verify:state && npm run verify:building-retry && npm run verify:public && npm run verify:responsive"
+    "verify:ten-floor": "tsx scripts/verify-ten-floor.ts",
+    "verify:ten-floor-source": "tsx scripts/verify-ten-floor.ts --source",
+    "verify:ten-floor-robust": "tsx scripts/verify-ten-floor-robust.ts",
+    "verify:ten-floor-robust-source": "tsx scripts/verify-ten-floor-robust.ts --source",
+    "verify": "npm run typecheck && npm run verify:layout && npm run verify:state && npm run verify:building-retry && npm run verify:public && npm run verify:responsive && npm run verify:ten-floor && npm run verify:ten-floor-robust"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.1.0",

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowUpRight, BarChart3, ChevronLeft, ChevronRight, Clapperboard, ScanSearch } from 'lucide-react';
-import { loadManifest, loadReplayCase, timelineMarks, type ReplayCase } from '@/domain/replayEngine';
+import { loadManifest, loadReplayCase, timelineMarks, type ReplayCase, methodLabel } from '@/domain/replayEngine';
 import { chaptersOf } from '@/ui/replay/useTwinReplay';
 import { TWIN_REPLAY_NOTICE } from '@/ui/replay/TwinReplayPanels';
 import { pct, pctRange, pp, ppRange, rowOf, study, studyValid } from '@/domain/study';
@@ -337,7 +337,7 @@ const Scene = memo(function Scene({ i, win, trial, mode, still, root, onProgress
           <figure className="reveal story-visual min-h-0 min-w-0" style={{ ['--i' as string]: 2 }} data-testid={`story-visual-${i}`}>
             <div className="mb-2 flex flex-wrap items-center gap-2 text-[11.5px]" data-testid={`story-source-${i}`}>
               <span className="rounded-full border px-2.5 py-0.5 font-mono" style={{ borderColor: `${color}66`, color }}>{win.caseId}</span>
-              <span className="text-ink-2">{cell.method === 'fixed' ? 'Fixed' : 'EXIT-LINK'} · {cell.condition}{cell.fault_timing && cell.fault_timing !== 'none' ? ` · ${cell.fault_timing}` : ''}</span>
+              <span className="text-ink-2">{methodLabel(cell.method)} · {cell.condition}{cell.fault_timing && cell.fault_timing !== 'none' ? ` · ${cell.fault_timing}` : ''}</span>
               <span className="text-ink-3">저장된 기록 · 실시간 아님</span>
             </div>
             <StoryNetwork trial={trial} t={t} focus={win.focus} still={still} label={`${win.caseId} 기록 시각 ${sec(t)}의 네트워크 상태`} className={scroll ? 'story-net-scroll mx-auto w-full' : 'mx-auto w-full max-w-[640px]'} />

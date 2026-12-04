@@ -11,6 +11,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, m
 
 from exit_link.fault_detection.models import Advertisement
 from exit_link.evacuation.models import Guidance, GuidanceReceipt
+from exit_link.topology.models import MAX_COMMUNICATION_NODES
 
 MAX_FRAME_BYTES = 65536
 
@@ -81,7 +82,8 @@ class Heartbeat(WireModel):
     source: str
     destination: str
     probe_id: UUID = Field(default_factory=uuid4)
-    advertisements: list[Advertisement] = Field(default_factory=list, max_length=6)
+    # One advertisement per topology node (gossip of the whole link-state database).
+    advertisements: list[Advertisement] = Field(default_factory=list, max_length=MAX_COMMUNICATION_NODES)
 
 
 class HeartbeatReply(WireModel):
@@ -89,7 +91,8 @@ class HeartbeatReply(WireModel):
     source: str
     destination: str
     probe_id: UUID
-    advertisements: list[Advertisement] = Field(default_factory=list, max_length=6)
+    # One advertisement per topology node (gossip of the whole link-state database).
+    advertisements: list[Advertisement] = Field(default_factory=list, max_length=MAX_COMMUNICATION_NODES)
 
 
 class StatusRequest(WireModel):
@@ -223,11 +226,13 @@ async def close_writer(writer: asyncio.StreamWriter) -> None:
 
 
 async def exchange(host: str, port: int, request: WireModel, timeout: float = 5,
-                   on_sent: Callable[[], None] | None = None):
+                   on_sent: Callable[[], None] | None = None, connect_timeout: float | None = None):
+    # connect_timeout=None (default) keeps the original single timeout for every phase.
     if host != "127.0.0.1":
         raise ValueError("Only IPv4 loopback is supported")
     try:
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), timeout)
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port),
+                                                timeout if connect_timeout is None else connect_timeout)
     except OSError as exc:
         # Includes TimeoutError from wait_for. Only connection establishment is
         # translated; timeouts after this point remain genuine I/O timeouts.
@@ -239,3 +244,42 @@ async def exchange(host: str, port: int, request: WireModel, timeout: float = 5,
         return RESPONSE.validate_python(await read_frame(reader, timeout))
     finally:
         await close_writer(writer)
+
+
+class PersistentChannel:
+    """One reusable TCP stream to a single peer for Heartbeat probes (opt-in).
+
+    The default one-shot ``exchange`` opens and closes a connection per request; the
+    server closes first, so every probe leaves a TIME_WAIT entry on the server port.
+    A channel keeps the stream open across probes and only reconnects after a
+    failure. Connect, write and read use the same per-call timeout as ``exchange``,
+    and connect failures raise the same ``ConnectionFailed``. Any error or timeout
+    closes the stream, so a late reply can never be read by the next probe.
+    """
+
+    def __init__(self, host: str, port: int):
+        if host != "127.0.0.1":
+            raise ValueError("Only IPv4 loopback is supported")
+        self.host, self.port = host, port
+        self.reader = self.writer = None
+        self.opened = 0  # connections established over the channel's lifetime
+
+    async def exchange(self, request: WireModel, timeout: float):
+        if self.writer is None:
+            try:
+                self.reader, self.writer = await asyncio.wait_for(
+                    asyncio.open_connection(self.host, self.port), timeout)
+            except OSError as exc:
+                raise ConnectionFailed(self.host, self.port, exc) from exc
+            self.opened += 1
+        try:
+            await write_frame(self.writer, request, timeout)
+            return RESPONSE.validate_python(await read_frame(self.reader, timeout))
+        except BaseException:
+            await self.close()
+            raise
+
+    async def close(self):
+        writer, self.reader, self.writer = self.writer, None, None
+        if writer is not None:
+            await close_writer(writer)

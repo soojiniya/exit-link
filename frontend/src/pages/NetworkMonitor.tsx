@@ -9,6 +9,8 @@ import { NODE_STATUS_LABEL, STATUS_COLOR, type NodeStatus } from '@/domain/netwo
 import { ago, timeOf } from '@/domain/format';
 import { TopologyFlow } from '@/ui/network/TopologyFlow';
 import { NodeDetail } from '@/ui/network/NodeDetail';
+import { LiveSummary } from '@/ui/tenfloor/LiveSummary';
+import { isTenFloor, profileInfo } from '@/domain/profile';
 import { FlowList, MessageHeader, RouteCompare, SequenceDiagram, StageTag } from '@/ui/network/MessagePanel';
 import { Dot, Empty, SourceBadge, cx } from '@/ui/primitives';
 import { FeedbackLine, needToken, useAction } from '@/ui/lab/useAction';
@@ -17,7 +19,8 @@ import { ReplayMonitor } from '@/ui/network/ReplayMonitor';
 import { FocusToggle, LegendCard, useBarBottom, useEscapeToExit } from '@/ui/network/NetworkHud';
 import { HudTile } from '@/ui/twin/HudTile';
 import { WIDE_QUERY, asideInnerClass, asideShellClass, matches, useMediaQuery } from '@/ui/useMediaQuery';
-import { PUBLIC_READONLY_HINT, isPublicDemo } from '@/domain/mode';
+import { PUBLIC_READONLY_HINT, isPublicDemo, isPublicTenFloor } from '@/domain/mode';
+import { LocalOnlyStage } from '@/ui/LocalOnlyNotice';
 
 const LEGEND: [string, string][] = [
   ['정상(up)', '#3FB27F'],
@@ -44,26 +47,32 @@ function ModeSwitch({ mode, onChange }: { mode: 'live' | 'replay'; onChange: (m:
  */
 export default function NetworkMonitor() {
   const [params, setParams] = useSearchParams();
-  const mode: 'live' | 'replay' = params.get('mode') === 'replay' ? 'replay' : 'live';
+  // 공개 10층은 REPLAY 가 기본이며 LIVE 는 로컬 전용 안내로 대체합니다. 3층·로컬 실행은 기존대로 LIVE 가 기본입니다.
+  const publicTen = isPublicTenFloor();
+  const defaultMode: 'live' | 'replay' = publicTen ? 'replay' : 'live';
+  const rawMode = params.get('mode');
+  const mode: 'live' | 'replay' = rawMode === 'replay' || rawMode === 'live' ? rawMode : defaultMode;
   const focus = params.get('view') === 'focus';
   const building = useApp((s) => s.building);
   const places = useMemo(() => new Map<string, Place>((building?.building.nodes ?? []).map((n) => [n.id, n])), [building]);
   const go = useCallback(
     (m: 'live' | 'replay', f: boolean) => {
       const next: Record<string, string> = {};
-      if (m === 'replay') next.mode = 'replay';
+      if (m !== defaultMode) next.mode = m;
       if (f) next.view = 'focus';
       setParams(next, { replace: true });
     },
-    [setParams],
+    [setParams, defaultMode],
   );
   const setFocus = useCallback((f: boolean) => go(mode, f), [go, mode]);
   const modeSwitch = <ModeSwitch mode={mode} onChange={(m) => go(m, focus)} />;
   // REPLAY 컴포넌트는 LIVE 화면과 따로 마운트되고, 모드 전환·화면 이동 시 언마운트되어 재생 루프가 정리됩니다.
   return (
     <div key={mode} className="page-enter h-full">
-      {mode === 'replay' ? (
-        <ReplayMonitor modeSwitch={modeSwitch} places={places} focus={focus} setFocus={setFocus} initialCase={params.get('case')} />
+      {publicTen && mode === 'live' ? (
+        <LocalOnlyStage modeSwitch={modeSwitch} testId="nm-local-only" />
+      ) : mode === 'replay' ? (
+        <ReplayMonitor modeSwitch={modeSwitch} places={places} focus={focus} setFocus={setFocus} initialCase={params.get('case') ?? (publicTen ? profileInfo().defaultCase : null)} />
       ) : (
         <LiveNetworkMonitor modeSwitch={modeSwitch} focus={focus} setFocus={setFocus} />
       )}
@@ -96,7 +105,9 @@ function LiveNetworkMonitor({ modeSwitch, focus, setFocus }: { modeSwitch: React
   const downLinks = links.filter((l) => l.status === 'fail').length;
   const suspectLinks = links.filter((l) => l.status === 'warn').length;
   const showAside = !focus && panelOpen;
-  const deck = deckOpen ?? flows.length > 0;
+  // 10층: 토폴로지를 크게 보이도록 메시지·시퀀스 덱은 접은 채 시작(버튼으로 펼침). 3층은 기존대로.
+  const tf = isTenFloor();
+  const deck = deckOpen ?? (tf ? false : flows.length > 0);
 
   const controlBar = (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-50 flex justify-center px-4 pt-4">
@@ -217,7 +228,7 @@ function LiveNetworkMonitor({ modeSwitch, focus, setFocus }: { modeSwitch: React
 
         {/* 경로 비교 */}
         {flow && (
-          <div className="glass-chrome relative z-10 flex items-center gap-4 border-t px-5 py-2.5">
+          <div className={cx('glass-chrome relative z-10 border-t px-5', tf ? 'flex flex-col items-stretch gap-2 py-3 sm:flex-row sm:items-center sm:gap-4' : 'flex items-center gap-4 py-2.5')}>
             <div className="w-[96px] shrink-0">
               <div className="font-mono text-[10.5px] font-medium uppercase tracking-[0.14em] text-ink-3">경로 비교</div>
               <StageTag stage={flow.stage} />
@@ -251,8 +262,13 @@ function LiveNetworkMonitor({ modeSwitch, focus, setFocus }: { modeSwitch: React
       </div>
       <div className={asideShellClass(showAside)} aria-hidden={!showAside} data-testid="nm-aside">
         {showAside && (
-          <aside className={cx('glass-chrome panel-scroll', asideInnerClass())} aria-label="노드 상세">
-            <NodeDetail node={focusNode} network={network} places={places} />
+          <aside className={cx('glass-chrome panel-scroll', asideInnerClass(), tf && 'tf-readable')} aria-label="노드 상세">
+            <NodeDetail
+              node={focusNode}
+              network={network}
+              places={places}
+              summary={tf ? <LiveSummary flow={flow} nodes={nodes} places={places} onPickNode={(id) => select({ kind: 'node', id })} /> : undefined}
+            />
           </aside>
         )}
       </div>

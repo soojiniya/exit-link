@@ -3,9 +3,10 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Sidebar } from '@/ui/Sidebar';
 import { TopBar } from '@/ui/TopBar';
 import { ControlDrawer } from '@/ui/ControlDrawer';
-import { eventStream, loadBuilding } from '@/realtime/socket';
+import { eventStream, loadBuilding, loadStaticBuilding } from '@/realtime/socket';
 import { onTokenChange } from '@/api/client';
 import { useApp } from '@/store/store';
+import { isTenFloor } from '@/domain/profile';
 import DigitalTwin from '@/pages/DigitalTwin';
 const Overview = lazy(() => import('@/pages/Overview'));
 const NetworkMonitor = lazy(() => import('@/pages/NetworkMonitor'));
@@ -14,6 +15,8 @@ const Analytics = lazy(() => import('@/pages/Analytics'));
 const Replay = lazy(() => import('@/pages/Replay'));
 /** 발표용 소개 화면(스크롤 스토리텔링). 관제 화면과 분리되어 있습니다. */
 const Story = lazy(() => import('@/pages/Story'));
+/** 10층 프로필 STORY(10층 본 실험 기록·결과만 사용). 3층 STORY 와 별개 화면입니다. */
+const TenFloorStory = lazy(() => import('@/pages/TenFloorStory'));
 
 function Lazy({ children }: { children: ReactNode }) {
   return <Suspense fallback={<div className="p-10 text-xs text-ink-3">화면 로딩 중…</div>}>{children}</Suspense>;
@@ -53,21 +56,26 @@ export default function App() {
   // Static public demos must not connect to visitors' localhost TCP/API service.
   const isPublicDemo = import.meta.env.VITE_DEMO_MODE === '1';
   const hasPublicReadOnlyApi = isPublicDemo && import.meta.env.VITE_PUBLIC_READONLY_API === '1';
+  // 공개 10층: 저장된 기록만 씁니다. 건물은 정적 JSON, API·WebSocket 은 쓰지 않습니다(LIVE 는 로컬 실행 전용).
+  const publicTenFloor = isPublicDemo && isTenFloor();
+  const liveStream = !isReplay && (!isPublicDemo || hasPublicReadOnlyApi) && !publicTenFloor;
   useSpotlight();
   useEffect(() => {
-    if (isReplay || (isPublicDemo && !hasPublicReadOnlyApi)) return;
+    if (isReplay) return;
+    if (publicTenFloor) return loadStaticBuilding();
+    if (isPublicDemo && !hasPublicReadOnlyApi) return;
     return loadBuilding();
-  }, [location.pathname, isReplay, twinMode, isPublicDemo, hasPublicReadOnlyApi]);
+  }, [location.pathname, isReplay, twinMode, isPublicDemo, hasPublicReadOnlyApi, publicTenFloor]);
   useEffect(() => {
-    if (!isReplay && (!isPublicDemo || hasPublicReadOnlyApi)) {
+    if (liveStream) {
       eventStream.start();
     }
     const off = onTokenChange((has) => useApp.getState().setHasToken(has));
     return () => {
-      if (!isReplay && (!isPublicDemo || hasPublicReadOnlyApi)) eventStream.stop();
+      if (liveStream) eventStream.stop();
       off();
     };
-  }, [isReplay, isPublicDemo, hasPublicReadOnlyApi]);
+  }, [liveStream]);
 
   return (
     <div className="flex h-full min-h-[640px] flex-col">
@@ -85,7 +93,7 @@ export default function App() {
             <Route path="/lab" element={<SimulationLab />} />
             <Route path="/analytics" element={<Lazy><Analytics /></Lazy>} />
             <Route path="/replay" element={<Lazy><Replay /></Lazy>} />
-            <Route path="/story" element={<Lazy><Story /></Lazy>} />
+            <Route path="/story" element={<Lazy>{isTenFloor() ? <TenFloorStory /> : <Story />}</Lazy>} />
             <Route path="*" element={<Navigate to={isPublicDemo ? "/story" : "/twin"} replace />} />
           </Routes>
           </div>
