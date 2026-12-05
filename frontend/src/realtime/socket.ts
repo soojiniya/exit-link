@@ -24,6 +24,7 @@ class EventStream {
   private timer: number | null = null;
   private queue: Promise<void> = Promise.resolve();
   private stopped = false;
+  private generation = 0;
   /**
    * 짧은 시간에 몰려 온 프레임을 모아 한 번에 적용합니다(BATCH_MS).
    * 10층(노드 20개) 실험은 Heartbeat 이벤트가 초당 수십 건씩 한꺼번에 도착하는데, 프레임마다 따로 적용하면
@@ -36,11 +37,13 @@ class EventStream {
   start() {
     // 공개 10층은 저장된 기록만 씁니다: WebSocket 을 열지 않습니다(LIVE 는 로컬 실행 전용).
     if (isPublicTenFloor()) return;
+    this.generation += 1;
     this.stopped = false;
     this.connect();
   }
 
   stop() {
+    this.generation += 1;
     this.stopped = true;
     if (this.timer) window.clearTimeout(this.timer);
     if (this.drainTimer !== null) window.clearTimeout(this.drainTimer);
@@ -73,10 +76,12 @@ class EventStream {
       // 프레임 순서를 보장하기 위해 받은 순서대로 모은 뒤 직렬 큐에서 처리합니다.
       this.pending.push(frame);
       if (this.drainTimer === null) {
+        const generation = this.generation;
         this.drainTimer = window.setTimeout(() => {
+          if (this.stopped || generation !== this.generation) return;
           this.drainTimer = null;
           const frames = this.pending.splice(0);
-          this.queue = this.queue.then(() => this.drain(frames)).catch((e) => console.error('[stream]', e));
+          this.queue = this.queue.then(() => this.drain(frames, generation)).catch((e) => console.error('[stream]', e));
         }, BATCH_MS);
       }
     };
@@ -100,8 +105,9 @@ class EventStream {
   }
 
   /** 모은 프레임을 순서대로 처리합니다. 순서가 맞는 이벤트는 기다림 없이 연속 적용해 렌더를 한 번으로 묶습니다. */
-  private async drain(frames: ServerFrame[]) {
+  private async drain(frames: ServerFrame[], generation = this.generation) {
     for (const frame of frames) {
+      if (this.stopped || generation !== this.generation) return;
       if (!this.applyInOrder(frame)) await this.handle(frame);
     }
   }
@@ -179,12 +185,16 @@ class EventStream {
   }
 
   private async resnapshot() {
+    const generation = this.generation;
+    if (this.stopped) return;
     useApp.getState().setConn('resyncing', null);
     try {
       const snap = await call('GET /api/v1/snapshot');
+      if (this.stopped || generation !== this.generation) return;
       useApp.getState().replaceSnapshot(snap as unknown as Snapshot);
       useApp.getState().setConn('open', null);
     } catch (e) {
+      if (this.stopped || generation !== this.generation) return;
       useApp.getState().setConn('reconnecting', (e as Error).message);
     }
   }
