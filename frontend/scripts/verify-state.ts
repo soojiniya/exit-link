@@ -210,4 +210,32 @@ await test('REST and WebSocket arriving in either order give the same final stat
   assert.ok(wsFirst.plans.F3_W, 'new start must not disappear');
 });
 
+await test('stopped WebSocket ignores a late snapshot from the previous connection', async () => {
+  reset();
+  const stream = eventStream as unknown as { resnapshot: () => Promise<void>; stop: () => void; start: () => void; connect: () => void };
+  const connect = stream.connect;
+  stream.connect = () => {};
+  let resolve!: (response: Response) => void;
+  globalThis.fetch = () => new Promise<Response>((done) => { resolve = done; });
+  try {
+    stream.start();
+    const pending = stream.resnapshot();
+    stream.stop();
+    stream.start();
+    useApp.setState({ streamId: 'new-stream', sequence: 4 });
+    resolve(new Response(JSON.stringify({ stream_id: 'old-stream', sequence: 3, scenarios: [], deliveries: [], network: null, experiment: null })));
+    await pending;
+    assert.equal(useApp.getState().streamId, 'new-stream');
+    assert.equal(useApp.getState().sequence, 4);
+    globalThis.fetch = async () => new Response(JSON.stringify({ stream_id: 'current-stream', sequence: 5, scenarios: [], deliveries: [], network: null, experiment: null }));
+    await stream.resnapshot();
+    assert.equal(useApp.getState().streamId, 'current-stream');
+    assert.equal(useApp.getState().sequence, 5);
+  } finally {
+    stream.stop();
+    stream.connect = connect;
+    globalThis.fetch = originalFetch;
+  }
+});
+
 reset();
